@@ -1,0 +1,73 @@
+name: StilMixer auf GitHub Pages veröffentlichen
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Repository auschecken
+        uses: actions/checkout@v4
+
+      - name: Node.js einrichten
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Abhängigkeiten installieren
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install --no-audit --no-fund
+          fi
+
+      - name: Typprüfung (Lint)
+        run: npm run lint
+
+      - name: Unit-Tests ausführen
+        run: npm test
+
+      - name: Produktions-Build erstellen
+        env:
+          # Relative Pfade ("./") funktionieren automatisch unter /<repository-name>/ und eigenen Domains.
+          VITE_BASE_PATH: ./
+          # Optionale Platzhalter, falls später eigene Variablen oder Secrets benötigt werden:
+          # VITE_PUBLIC_APP_URL: ${{ vars.VITE_PUBLIC_APP_URL }}
+          # VITE_API_TOKEN: ${{ secrets.VITE_API_TOKEN }}
+        run: npm run build
+
+      - name: Fallback für Unterpfade ergänzen
+        run: cp dist/index.html dist/404.html
+
+      - name: GitHub Pages konfigurieren
+        uses: actions/configure-pages@v5
+
+      - name: Build-Artefakt hochladen
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./dist
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Auf GitHub Pages deployen
+        id: deployment
+        uses: actions/deploy-pages@v4

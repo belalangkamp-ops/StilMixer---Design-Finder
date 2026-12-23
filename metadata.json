@@ -1,0 +1,6 @@
+{
+  "name": "StilMixer – Design-Finder & Style-Mixer",
+  "description": "Interaktiver Design-Finder und Style-Mixer zum freien Kombinieren von über 150 Design-Bausteinen, Themen-Stickern, Licht- und Glaseffekten sowie optionaler Grundfarbe.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

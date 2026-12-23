@@ -1,0 +1,1778 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* === Grund-Typografie der Studio-Oberfläche (StilMixer Workbench) === */
+:root {
+  --ui-font-display: "Bricolage Grotesque", "Plus Jakarta Sans", system-ui, sans-serif;
+  --ui-font-body: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --ui-font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+body {
+  font-family: var(--ui-font-body);
+  background: #f4f5f7;
+  color: #111827;
+  transition: background-color 180ms ease, color 180ms ease;
+}
+
+html.dark body {
+  background: #0d0712;
+  color: #fdf2f8;
+}
+
+.font-display-ui {
+  font-family: var(--ui-font-display);
+}
+
+.font-editorial-brand {
+  font-family: "Fraunces", Georgia, serif;
+  font-style: italic;
+  font-weight: 300;
+  letter-spacing: -0.015em;
+}
+
+/* Animierte Pink-RGB-Flow-Kante unter dem Header (abgestimmtes Pink-Spektrum) */
+.sm-header-rgb-bar {
+  position: relative;
+}
+.sm-header-rgb-bar::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  background: linear-gradient(90deg, #e845bf, #e2204a, #e2983d, #d7266e, #e845bf);
+  background-size: 260% 100%;
+  animation: sm-rgb-flow-anim 5.5s linear infinite;
+  opacity: 0.92;
+  pointer-events: none;
+}
+
+/* Dezentes Pink-Karopapier + feines Laser-Grid-Ambiente auf der Hauptbühne */
+.sm-studio-stage {
+  position: relative;
+  background-color: #faf5f7;
+  background-image:
+    radial-gradient(ellipse 68% 42% at 50% 0%, rgba(219, 39, 119, 0.08), transparent 72%),
+    linear-gradient(rgba(219, 39, 119, 0.065) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(219, 39, 119, 0.065) 1px, transparent 1px);
+  background-size: 100% 100%, 28px 28px, 28px 28px;
+}
+html.dark .sm-studio-stage {
+  background-color: #0d0712;
+  background-image:
+    radial-gradient(ellipse 70% 45% at 22% 8%, rgba(232, 69, 191, 0.14), transparent 68%),
+    radial-gradient(ellipse 60% 38% at 86% 18%, rgba(226, 152, 61, 0.08), transparent 70%),
+    linear-gradient(to top, rgba(219, 39, 119, 0.13) 0%, transparent 46%),
+    linear-gradient(rgba(219, 39, 119, 0.11) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(219, 39, 119, 0.11) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 100% 100%, 28px 28px, 28px 28px;
+}
+
+/* Versetzter harter Schatten mit dezentem Pink-Akzent für zentrale Studio-Buttons */
+.sm-btn-editorial-pink {
+  box-shadow: 3px 3px 0 #111827;
+}
+html.dark .sm-btn-editorial-pink {
+  box-shadow: 3px 3px 0 rgba(232, 69, 191, 0.55), 0 0 18px rgba(219, 39, 119, 0.28);
+}
+
+.font-mono-ui {
+  font-family: var(--ui-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Feine Scrollbars für die Auswahl-Liste */
+.sm-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.sm-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.sm-scroll::-webkit-scrollbar-thumb {
+  background: #d1d5db;
+  border-radius: 999px;
+}
+.sm-scroll::-webkit-scrollbar-thumb:hover {
+  background: #9ca3af;
+}
+html.dark .sm-scroll::-webkit-scrollbar-thumb {
+  background: #334155;
+}
+html.dark .sm-scroll::-webkit-scrollbar-thumb:hover {
+  background: #475569;
+}
+
+/* =========================================================================
+   STILMIXER LIVE-VORSCHAU ENGINE (.sm-preview)
+   Alle Design-Bausteine sind hier sauber gekapselt, sodass sie niemals in
+   die äußere Studio-Oberfläche abfärben.
+   ========================================================================= */
+
+.sm-preview {
+  --sm-bg: #ffffff;
+  --sm-bg-image: none;
+  --sm-surface: #f8fafc;
+  --sm-surface-solid: #f8fafc;
+  --sm-text: #0f172a;
+  --sm-muted: #475569;
+  --sm-border: rgba(15, 23, 42, 0.12);
+  --sm-border-width: 1px;
+  --sm-border-style: solid;
+  --sm-accent: #2563eb;
+  --sm-accent-text: #ffffff;
+  --sm-accent-soft: rgba(37, 99, 235, 0.12);
+  --sm-radius: 14px;
+  --sm-radius-sm: 10px;
+  --sm-btn-radius: 10px;
+  --sm-shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
+  --sm-font-display: "Bricolage Grotesque", "Plus Jakarta Sans", sans-serif;
+  --sm-font-body: "Plus Jakarta Sans", system-ui, sans-serif;
+  --sm-pad: 1.75rem;
+  --sm-gap: 1.25rem;
+  --sm-card-pad: 1.25rem;
+  --sm-backdrop: none;
+  --fx-c1: #ff3b6b;
+  --fx-c2: #facc15;
+  --fx-c3: #10b981;
+  --fx-c4: #3b82f6;
+
+  position: relative;
+  overflow: hidden;
+  background-color: var(--sm-bg);
+  background-image: var(--sm-bg-image);
+  color: var(--sm-text);
+  font-family: var(--sm-font-body);
+  transition: background-color 220ms ease, color 220ms ease, border-color 220ms ease;
+  isolation: isolate;
+}
+
+.sm-preview-inner {
+  position: relative;
+  z-index: 2;
+  padding: var(--sm-pad);
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--sm-gap) * 1.4);
+}
+
+/* Layer für Muster-Overlays & Licht-Atmosphären */
+.sm-bg-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.sm-fx-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* Sticker sitzen zwischen Hintergrund-Muster und den Karten (oder leicht umrandend sichtbar) */
+.sm-sticker-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  overflow: hidden;
+}
+
+/* Demo-Bausteine */
+.sm-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.85rem 1.15rem;
+  background: var(--sm-surface);
+  border: var(--sm-border-width) var(--sm-border-style) var(--sm-border);
+  border-radius: var(--sm-radius);
+  box-shadow: var(--sm-shadow);
+  backdrop-filter: var(--sm-backdrop);
+  -webkit-backdrop-filter: var(--sm-backdrop);
+  position: relative;
+  z-index: 3;
+}
+
+.sm-brand {
+  font-family: var(--sm-font-display);
+  font-weight: 700;
+  font-size: 1.05rem;
+  color: var(--sm-text);
+  white-space: nowrap;
+}
+
+.sm-badge {
+  display: inline-block;
+  padding: 0.25rem 0.7rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--sm-accent);
+  background: var(--sm-accent-soft);
+  border: 1px solid var(--sm-border);
+  border-radius: var(--sm-radius-sm);
+  width: fit-content;
+}
+
+.sm-headline {
+  font-family: var(--sm-font-display);
+  font-weight: 700;
+  line-height: 1.12;
+  color: var(--sm-text);
+  text-wrap: balance;
+}
+
+.sm-subline {
+  color: var(--sm-muted);
+  line-height: 1.55;
+}
+
+.sm-card {
+  background: var(--sm-surface);
+  border: var(--sm-border-width) var(--sm-border-style) var(--sm-border);
+  border-radius: var(--sm-radius);
+  box-shadow: var(--sm-shadow);
+  padding: var(--sm-card-pad);
+  backdrop-filter: var(--sm-backdrop);
+  -webkit-backdrop-filter: var(--sm-backdrop);
+  position: relative;
+  transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 200ms ease, border-color 200ms ease;
+}
+
+.sm-btn-primary {
+  background: var(--sm-accent);
+  color: var(--sm-accent-text);
+  border: var(--sm-border-width) var(--sm-border-style) transparent;
+  border-radius: var(--sm-btn-radius);
+  font-weight: 600;
+  padding: 0.65rem 1.2rem;
+  box-shadow: var(--sm-shadow);
+  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1), filter 180ms ease;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.sm-btn-primary:hover {
+  filter: brightness(1.06);
+}
+
+.sm-btn-secondary {
+  background: var(--sm-surface);
+  color: var(--sm-text);
+  border: var(--sm-border-width) var(--sm-border-style) var(--sm-border);
+  border-radius: var(--sm-btn-radius);
+  font-weight: 600;
+  padding: 0.65rem 1.15rem;
+  backdrop-filter: var(--sm-backdrop);
+  -webkit-backdrop-filter: var(--sm-backdrop);
+  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1), background-color 180ms ease;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.sm-input {
+  width: 100%;
+  padding: 0.55rem 0.85rem;
+  background: var(--sm-bg);
+  color: var(--sm-text);
+  border: var(--sm-border-width) var(--sm-border-style) var(--sm-border);
+  border-radius: var(--sm-btn-radius);
+  font-size: 0.875rem;
+  outline: none;
+}
+
+.sm-input:focus {
+  border-color: var(--sm-accent);
+}
+
+.sm-stat-value {
+  font-family: var(--sm-font-display);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--sm-text);
+}
+
+.sm-muted {
+  color: var(--sm-muted);
+}
+
+.sm-footer {
+  border-top: var(--sm-border-width) var(--sm-border-style) var(--sm-border);
+  padding-top: 1rem;
+  color: var(--sm-muted);
+}
+
+/* =========================================================================
+   1. MUSTER-HINTERGRÜNDE (auf .sm-bg-layer)
+   ========================================================================= */
+
+.sm-pat-dot-grid .sm-bg-layer {
+  background-image: radial-gradient(color-mix(in srgb, var(--sm-text) 24%, transparent) 1.35px, transparent 1.35px);
+  background-size: 18px 18px;
+}
+
+.sm-pat-checkered .sm-bg-layer {
+  background-image:
+    linear-gradient(color-mix(in srgb, var(--sm-accent) 18%, var(--sm-text) 5%) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--sm-accent) 18%, var(--sm-text) 5%) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+.sm-pat-millimeter .sm-bg-layer {
+  background-image:
+    linear-gradient(color-mix(in srgb, var(--sm-accent) 20%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--sm-accent) 20%, transparent) 1px, transparent 1px),
+    linear-gradient(color-mix(in srgb, var(--sm-accent) 8%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--sm-accent) 8%, transparent) 1px, transparent 1px);
+  background-size: 40px 40px, 40px 40px, 8px 8px, 8px 8px;
+}
+
+.sm-pat-lined .sm-bg-layer {
+  background-image: repeating-linear-gradient(
+    0deg,
+    transparent,
+    transparent 23px,
+    color-mix(in srgb, var(--sm-text) 13%, transparent) 23px,
+    color-mix(in srgb, var(--sm-text) 13%, transparent) 24px
+  );
+}
+
+.sm-pat-waves .sm-bg-layer {
+  background-image:
+    radial-gradient(circle at 0 50%, transparent 18px, color-mix(in srgb, var(--sm-accent) 16%, transparent) 19px, transparent 21px),
+    radial-gradient(circle at 100% 50%, transparent 18px, color-mix(in srgb, var(--sm-accent) 16%, transparent) 19px, transparent 21px);
+  background-size: 44px 44px;
+}
+
+.sm-pat-confetti .sm-bg-layer {
+  background-image:
+    radial-gradient(circle, var(--fx-c1) 3px, transparent 3.4px),
+    radial-gradient(circle, var(--fx-c2) 2.6px, transparent 3px),
+    radial-gradient(circle, var(--fx-c3) 3.2px, transparent 3.6px),
+    radial-gradient(circle, var(--fx-c4) 2.4px, transparent 2.8px);
+  background-size: 96px 88px, 110px 92px, 84px 110px, 128px 98px;
+  background-position: 10px 14px, 44px 36px, 22px 62px, 70px 18px;
+  opacity: 0.6;
+}
+
+.sm-pat-stars .sm-bg-layer {
+  background-image:
+    radial-gradient(circle, var(--sm-text) 1.4px, transparent 1.7px),
+    radial-gradient(circle, var(--fx-c2) 1.8px, transparent 2.1px),
+    radial-gradient(circle, var(--fx-c4) 1.2px, transparent 1.5px);
+  background-size: 74px 74px, 122px 98px, 92px 134px;
+  background-position: 12px 18px, 40px 55px, 70px 16px;
+  opacity: 0.55;
+}
+
+.sm-pat-clouds .sm-bg-layer {
+  background-image:
+    radial-gradient(ellipse 260px 110px at 15% 20%, color-mix(in srgb, var(--sm-accent) 14%, #ffffff) 0%, transparent 72%),
+    radial-gradient(ellipse 300px 120px at 80% 18%, color-mix(in srgb, var(--fx-c4) 18%, #ffffff) 0%, transparent 72%),
+    radial-gradient(ellipse 320px 130px at 50% 82%, color-mix(in srgb, var(--fx-c3) 14%, #ffffff) 0%, transparent 75%);
+}
+
+.sm-pat-topo .sm-bg-layer {
+  background-image:
+    repeating-radial-gradient(circle at 18% 28%, transparent 0 18px, color-mix(in srgb, var(--sm-accent) 16%, transparent) 18px 19.5px),
+    repeating-radial-gradient(circle at 86% 74%, transparent 0 22px, color-mix(in srgb, var(--sm-text) 11%, transparent) 22px 23.5px);
+}
+
+.sm-pat-hexagon .sm-bg-layer {
+  background-image:
+    linear-gradient(30deg, color-mix(in srgb, var(--sm-accent) 11%, transparent) 12%, transparent 12.5%, transparent 87%, color-mix(in srgb, var(--sm-accent) 11%, transparent) 87.5%),
+    linear-gradient(150deg, color-mix(in srgb, var(--sm-accent) 11%, transparent) 12%, transparent 12.5%, transparent 87%, color-mix(in srgb, var(--sm-accent) 11%, transparent) 87.5%),
+    linear-gradient(30deg, color-mix(in srgb, var(--sm-accent) 11%, transparent) 12%, transparent 12.5%, transparent 87%, color-mix(in srgb, var(--sm-accent) 11%, transparent) 87.5%),
+    linear-gradient(150deg, color-mix(in srgb, var(--sm-accent) 11%, transparent) 12%, transparent 12.5%, transparent 87%, color-mix(in srgb, var(--sm-accent) 11%, transparent) 87.5%);
+  background-size: 40px 70px;
+  background-position: 0 0, 0 0, 20px 35px, 20px 35px;
+}
+
+.sm-pat-triangles .sm-bg-layer {
+  background-image:
+    linear-gradient(135deg, color-mix(in srgb, var(--fx-c1) 12%, transparent) 25%, transparent 25%),
+    linear-gradient(225deg, color-mix(in srgb, var(--fx-c4) 12%, transparent) 25%, transparent 25%);
+  background-size: 36px 36px;
+}
+
+.sm-pat-zigzag .sm-bg-layer {
+  background-image:
+    linear-gradient(135deg, color-mix(in srgb, var(--sm-accent) 10%, transparent) 25%, transparent 25%),
+    linear-gradient(225deg, color-mix(in srgb, var(--sm-accent) 10%, transparent) 25%, transparent 25%),
+    linear-gradient(45deg, color-mix(in srgb, var(--sm-accent) 10%, transparent) 25%, transparent 25%),
+    linear-gradient(315deg, color-mix(in srgb, var(--sm-accent) 10%, transparent) 25%, transparent 25%);
+  background-position: 14px 0, 14px 0, 0 0, 0 0;
+  background-size: 28px 28px;
+}
+
+.sm-pat-stripes .sm-bg-layer {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    transparent,
+    transparent 14px,
+    color-mix(in srgb, var(--sm-text) 7%, transparent) 14px,
+    color-mix(in srgb, var(--sm-text) 7%, transparent) 22px
+  );
+}
+
+.sm-pat-grain .sm-bg-layer {
+  background-image:
+    radial-gradient(rgba(15, 23, 42, 0.08) 0.75px, transparent 0.8px),
+    radial-gradient(rgba(120, 113, 108, 0.09) 0.75px, transparent 0.8px);
+  background-size: 7px 7px, 11px 11px;
+  background-position: 0 0, 3px 4px;
+}
+
+.sm-pat-watercolor .sm-bg-layer {
+  background-image:
+    radial-gradient(circle at 12% 20%, color-mix(in srgb, var(--fx-c1) 24%, transparent), transparent 44%),
+    radial-gradient(circle at 86% 24%, color-mix(in srgb, var(--fx-c4) 24%, transparent), transparent 45%),
+    radial-gradient(circle at 52% 84%, color-mix(in srgb, var(--fx-c3) 22%, transparent), transparent 48%);
+  filter: blur(8px);
+}
+
+.sm-pat-concrete .sm-bg-layer {
+  background-image:
+    linear-gradient(125deg, color-mix(in srgb, var(--sm-text) 6%, transparent), transparent 45%, color-mix(in srgb, var(--sm-text) 9%, transparent)),
+    radial-gradient(color-mix(in srgb, var(--sm-text) 10%, transparent) 0.8px, transparent 0.9px);
+  background-size: 100% 100%, 9px 9px;
+}
+
+.sm-pat-blueprint {
+  --sm-bg: #1e3a8a;
+  --sm-text: #f0f9ff;
+  --sm-muted: #bfdbfe;
+  --sm-surface: rgba(30, 64, 175, 0.6);
+  --sm-border: rgba(219, 234, 254, 0.45);
+  --sm-accent: #facc15;
+  --sm-accent-text: #0f172a;
+}
+.sm-pat-blueprint .sm-bg-layer {
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.18) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.18) 1px, transparent 1px),
+    linear-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.08) 1px, transparent 1px);
+  background-size: 64px 64px, 64px 64px, 16px 16px, 16px 16px;
+}
+
+.sm-pat-polka .sm-bg-layer {
+  background-image: radial-gradient(color-mix(in srgb, var(--fx-c1) 24%, transparent) 6px, transparent 6.5px);
+  background-size: 36px 36px;
+}
+
+.sm-pat-sunburst .sm-bg-layer {
+  background-image: repeating-conic-gradient(
+    from 0deg at 50% 0%,
+    color-mix(in srgb, var(--fx-c2) 22%, transparent) 0deg 10deg,
+    transparent 10deg 20deg
+  );
+}
+
+.sm-pat-crosshatch .sm-bg-layer {
+  background-image:
+    repeating-linear-gradient(45deg, color-mix(in srgb, var(--sm-text) 7%, transparent) 0 1px, transparent 1px 10px),
+    repeating-linear-gradient(-45deg, color-mix(in srgb, var(--sm-text) 7%, transparent) 0 1px, transparent 1px 10px);
+}
+
+/* =========================================================================
+   2. STILRICHTUNGEN, EPOCHEN & VIBES
+   ========================================================================= */
+
+.sm-era-minimal {
+  --sm-bg: #ffffff;
+  --sm-surface: #ffffff;
+  --sm-text: #111827;
+  --sm-muted: #6b7280;
+  --sm-border: #e5e7eb;
+  --sm-accent: #111827;
+  --sm-accent-text: #ffffff;
+  --sm-shadow: none;
+}
+
+.sm-era-scandi {
+  --sm-bg: #f6f4ef;
+  --sm-surface: #fcfbf8;
+  --sm-text: #2e2d29;
+  --sm-muted: #6b675d;
+  --sm-border: #ded9ce;
+  --sm-accent: #4c6458;
+  --sm-accent-text: #fafaf7;
+}
+
+.sm-era-editorial {
+  --sm-bg: #faf9f6;
+  --sm-surface: #ffffff;
+  --sm-text: #1c1917;
+  --sm-muted: #57534e;
+  --sm-border: #1c1917;
+  --sm-radius: 2px;
+  --sm-btn-radius: 2px;
+  --sm-accent: #9f1239;
+  --sm-accent-text: #ffffff;
+  --sm-font-display: "Fraunces", Georgia, serif;
+}
+
+.sm-era-apple-clean {
+  --sm-bg: #f5f5f7;
+  --sm-surface: rgba(255, 255, 255, 0.88);
+  --sm-text: #1d1d1f;
+  --sm-muted: #6e6e73;
+  --sm-border: rgba(0, 0, 0, 0.08);
+  --sm-accent: #0071e3;
+  --sm-accent-text: #ffffff;
+  --sm-radius: 18px;
+  --sm-shadow: 0 8px 30px rgba(0, 0, 0, 0.05);
+}
+
+.sm-era-bento {
+  --sm-bg: #f1f5f9;
+  --sm-surface: #ffffff;
+  --sm-border: #e2e8f0;
+  --sm-radius: 22px;
+  --sm-shadow: 0 2px 0 rgba(15, 23, 42, 0.05);
+}
+
+.sm-era-startup {
+  --sm-bg: #f8faff;
+  --sm-surface: #ffffff;
+  --sm-text: #0f172a;
+  --sm-muted: #475569;
+  --sm-border: #dbeafe;
+  --sm-accent: #4f46e5;
+  --sm-accent-text: #ffffff;
+  --sm-shadow: 0 12px 32px rgba(79, 70, 229, 0.1);
+}
+
+.sm-era-corporate {
+  --sm-bg: #f8fafc;
+  --sm-surface: #ffffff;
+  --sm-text: #0f2744;
+  --sm-muted: #475569;
+  --sm-border: #cbd5e1;
+  --sm-accent: #1e3a5f;
+  --sm-accent-text: #ffffff;
+  --sm-radius: 6px;
+}
+
+.sm-era-y2k {
+  --sm-bg: #eef2ff;
+  --sm-bg-image: linear-gradient(135deg, #fce7f3 0%, #e0e7ff 50%, #cffafe 100%);
+  --sm-surface: rgba(255, 255, 255, 0.78);
+  --sm-text: #312e81;
+  --sm-muted: #4338ca;
+  --sm-border: #a5b4fc;
+  --sm-accent: #ec4899;
+  --sm-accent-text: #ffffff;
+  --sm-radius: 22px;
+  --sm-btn-radius: 999px;
+}
+
+.sm-era-synthwave {
+  --sm-bg: #160a2a;
+  --sm-bg-image: linear-gradient(180deg, #160a2a 0%, #3b0764 55%, #831843 100%);
+  --sm-surface: rgba(30, 14, 56, 0.78);
+  --sm-text: #fdf2f8;
+  --sm-muted: #f9a8d4;
+  --sm-border: rgba(236, 72, 153, 0.55);
+  --sm-accent: #ec4899;
+  --sm-accent-text: #ffffff;
+  --sm-accent-soft: rgba(236, 72, 153, 0.2);
+}
+
+.sm-era-grunge {
+  --sm-bg: #d6d3d1;
+  --sm-surface: #e7e5e4;
+  --sm-text: #1c1917;
+  --sm-muted: #44403c;
+  --sm-border: #1c1917;
+  --sm-border-width: 2px;
+  --sm-border-style: dashed;
+  --sm-accent: #b91c1c;
+  --sm-accent-text: #fafaf9;
+  --sm-radius: 2px;
+}
+
+.sm-era-groovy {
+  --sm-bg: #fef3c7;
+  --sm-surface: #fffbeb;
+  --sm-text: #451a03;
+  --sm-muted: #92400e;
+  --sm-border: #d97706;
+  --sm-accent: #c2410c;
+  --sm-accent-text: #fffbeb;
+  --sm-radius: 24px;
+}
+
+.sm-era-vintage {
+  --sm-bg: #f3e8d2;
+  --sm-surface: #faf4e6;
+  --sm-text: #3d291a;
+  --sm-muted: #6e5238;
+  --sm-border: #9a7b56;
+  --sm-border-style: double;
+  --sm-border-width: 3px;
+  --sm-accent: #7c3f2c;
+  --sm-accent-text: #faf4e6;
+  --sm-font-display: "Fraunces", Georgia, serif;
+}
+
+.sm-era-pixel {
+  --sm-bg: #1e1b4b;
+  --sm-surface: #2e2a72;
+  --sm-text: #fef9c3;
+  --sm-muted: #a5f3fc;
+  --sm-border: #22d3ee;
+  --sm-border-width: 3px;
+  --sm-radius: 0px;
+  --sm-btn-radius: 0px;
+  --sm-accent: #facc15;
+  --sm-accent-text: #1e1b4b;
+  --sm-shadow: 5px 5px 0 rgba(0, 0, 0, 0.65);
+}
+
+.sm-era-comic {
+  --sm-bg: #fef08a;
+  --sm-surface: #ffffff;
+  --sm-text: #09090b;
+  --sm-muted: #27272a;
+  --sm-border: #09090b;
+  --sm-border-width: 3px;
+  --sm-accent: #ef4444;
+  --sm-accent-text: #ffffff;
+  --sm-shadow: 6px 6px 0 #09090b;
+}
+
+.sm-era-cyberpunk {
+  --sm-bg: #09090b;
+  --sm-surface: rgba(24, 24, 27, 0.9);
+  --sm-text: #facc15;
+  --sm-muted: #67e8f9;
+  --sm-border: #facc15;
+  --sm-border-width: 2px;
+  --sm-accent: #facc15;
+  --sm-accent-text: #09090b;
+  --sm-accent-soft: rgba(250, 204, 21, 0.16);
+}
+
+.sm-era-steampunk {
+  --sm-bg: #2a1810;
+  --sm-surface: #3c2419;
+  --sm-text: #fde68a;
+  --sm-muted: #d6b888;
+  --sm-border: #b45309;
+  --sm-border-width: 2px;
+  --sm-accent: #d97706;
+  --sm-accent-text: #1c1008;
+  --sm-font-display: "Fraunces", Georgia, serif;
+}
+
+.sm-era-scifi-hud {
+  --sm-bg: #031320;
+  --sm-surface: rgba(8, 47, 73, 0.55);
+  --sm-text: #e0f2fe;
+  --sm-muted: #7dd3fc;
+  --sm-border: rgba(56, 189, 248, 0.65);
+  --sm-accent: #38bdf8;
+  --sm-accent-text: #031320;
+  --sm-accent-soft: rgba(56, 189, 248, 0.18);
+  --sm-radius: 4px;
+}
+
+.sm-era-terminal {
+  --sm-bg: #020804;
+  --sm-surface: rgba(5, 22, 10, 0.92);
+  --sm-text: #4ade80;
+  --sm-muted: #22c55e;
+  --sm-border: #22c55e;
+  --sm-accent: #22c55e;
+  --sm-accent-text: #020804;
+  --sm-accent-soft: rgba(34, 197, 94, 0.18);
+  --sm-font-display: "JetBrains Mono", monospace;
+  --sm-font-body: "JetBrains Mono", monospace;
+  --sm-radius: 2px;
+}
+
+.sm-era-cozy {
+  --sm-bg: #fdf6ec;
+  --sm-surface: #fffbf5;
+  --sm-text: #4b3322;
+  --sm-muted: #7f5c43;
+  --sm-border: #e6ccb2;
+  --sm-accent: #b07d52;
+  --sm-accent-text: #ffffff;
+  --sm-radius: 18px;
+}
+
+.sm-era-cottagecore {
+  --sm-bg: #f3f7ef;
+  --sm-surface: #fcfdf9;
+  --sm-text: #2f3e34;
+  --sm-muted: #587262;
+  --sm-border: #9cb89f;
+  --sm-accent: #52796f;
+  --sm-accent-text: #ffffff;
+  --sm-font-display: "Fraunces", Georgia, serif;
+}
+
+.sm-era-kawaii {
+  --sm-bg: #fff0f6;
+  --sm-bg-image: linear-gradient(135deg, #ffe4ef 0%, #fef9c3 55%, #e0f2fe 100%);
+  --sm-surface: rgba(255, 255, 255, 0.86);
+  --sm-text: #9d174d;
+  --sm-muted: #be185d;
+  --sm-border: #f9a8d4;
+  --sm-accent: #f472b6;
+  --sm-accent-text: #ffffff;
+  --sm-radius: 26px;
+  --sm-btn-radius: 999px;
+}
+
+.sm-era-pastel-dream {
+  --sm-bg: #f5f3ff;
+  --sm-bg-image: linear-gradient(135deg, #ede9fe 0%, #e0f2fe 50%, #ffe4e6 100%);
+  --sm-surface: rgba(255, 255, 255, 0.78);
+  --sm-text: #3b0764;
+  --sm-muted: #6b21a8;
+  --sm-border: rgba(167, 139, 250, 0.45);
+  --sm-accent: #8b5cf6;
+  --sm-accent-text: #ffffff;
+}
+
+.sm-era-botanical {
+  --sm-bg: #eef5ee;
+  --sm-surface: #f9fcf9;
+  --sm-text: #14361d;
+  --sm-muted: #3e6246;
+  --sm-border: #a7c4aa;
+  --sm-accent: #166534;
+  --sm-accent-text: #f0fdf4;
+}
+
+.sm-era-wood-earth {
+  --sm-bg: #efe4d7;
+  --sm-surface: #faf3ea;
+  --sm-text: #3b2416;
+  --sm-muted: #70503b;
+  --sm-border: #c6a78b;
+  --sm-accent: #8a5230;
+  --sm-accent-text: #fff8f0;
+}
+
+.sm-era-terracotta {
+  --sm-bg: #fdf0e6;
+  --sm-surface: #fff9f4;
+  --sm-text: #592614;
+  --sm-muted: #9a4c30;
+  --sm-border: #eab79b;
+  --sm-accent: #c2410c;
+  --sm-accent-text: #fff7ed;
+}
+
+.sm-era-ocean {
+  --sm-bg: #ecf7fb;
+  --sm-surface: #f8fdff;
+  --sm-text: #0c4a6e;
+  --sm-muted: #0369a1;
+  --sm-border: #bae6fd;
+  --sm-accent: #0284c7;
+  --sm-accent-text: #f0f9ff;
+}
+
+.sm-era-brutalism {
+  --sm-bg: #ffffff;
+  --sm-surface: #fef08a;
+  --sm-text: #000000;
+  --sm-muted: #18181b;
+  --sm-border: #000000;
+  --sm-border-width: 3px;
+  --sm-radius: 0px;
+  --sm-btn-radius: 0px;
+  --sm-accent: #000000;
+  --sm-accent-text: #ffffff;
+  --sm-shadow: 6px 6px 0 #000000;
+}
+
+.sm-era-bauhaus {
+  --sm-bg: #fafaf7;
+  --sm-surface: #ffffff;
+  --sm-text: #111827;
+  --sm-muted: #374151;
+  --sm-border: #111827;
+  --sm-border-width: 2px;
+  --sm-radius: 0px;
+  --sm-accent: #dc2626;
+  --sm-accent-text: #ffffff;
+  --sm-shadow: 6px 6px 0 #2563eb;
+}
+
+.sm-era-sport-arena {
+  --sm-bg: #0f172a;
+  --sm-bg-image: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+  --sm-surface: rgba(30, 41, 59, 0.9);
+  --sm-text: #f8fafc;
+  --sm-muted: #cbd5e1;
+  --sm-border: rgba(34, 197, 94, 0.55);
+  --sm-accent: #16a34a;
+  --sm-accent-text: #ffffff;
+}
+
+.sm-era-gallery {
+  --sm-bg: #fcfcfc;
+  --sm-surface: #ffffff;
+  --sm-text: #171717;
+  --sm-muted: #737373;
+  --sm-border: #e5e5e5;
+  --sm-accent: #171717;
+  --sm-accent-text: #ffffff;
+  --sm-radius: 2px;
+  --sm-shadow: none;
+}
+
+/* =========================================================================
+   3. FARBSTIMMUNG & KONTRAST
+   ========================================================================= */
+
+.sm-col-light {
+  --sm-bg: #ffffff;
+  --sm-surface: #f8fafc;
+  --sm-text: #0f172a;
+  --sm-muted: #475569;
+  --sm-border: rgba(15, 23, 42, 0.12);
+}
+
+.sm-col-dark {
+  --sm-bg: #0f172a;
+  --sm-surface: #1e293b;
+  --sm-text: #f1f5f9;
+  --sm-muted: #94a3b8;
+  --sm-border: rgba(148, 163, 184, 0.25);
+  --sm-accent: #38bdf8;
+  --sm-accent-text: #0f172a;
+  --sm-accent-soft: rgba(56, 189, 248, 0.18);
+}
+
+.sm-col-oled {
+  --sm-bg: #000000;
+  --sm-surface: #0b0b0e;
+  --sm-text: #fafafa;
+  --sm-muted: #a1a1aa;
+  --sm-border: rgba(255, 255, 255, 0.18);
+  --sm-accent: #ffffff;
+  --sm-accent-text: #000000;
+  --sm-accent-soft: rgba(255, 255, 255, 0.14);
+}
+
+.sm-col-cream {
+  --sm-bg: #faf6ee;
+  --sm-surface: #f3ede0;
+  --sm-text: #2b241c;
+  --sm-muted: #665848;
+  --sm-border: #dfd5c2;
+}
+
+.sm-col-high-contrast {
+  --sm-bg: #ffffff;
+  --sm-surface: #ffffff;
+  --sm-text: #000000;
+  --sm-muted: #000000;
+  --sm-border: #000000;
+  --sm-border-width: 2.5px;
+  --sm-accent: #000000;
+  --sm-accent-text: #ffff00;
+}
+
+.sm-col-inverted {
+  filter: invert(1) hue-rotate(180deg);
+}
+
+.sm-col-sepia {
+  filter: sepia(0.65) contrast(0.96);
+}
+
+.sm-col-muted {
+  filter: saturate(0.45) contrast(0.95);
+}
+
+.sm-col-candy {
+  --sm-bg: #fff5f8;
+  --sm-bg-image: linear-gradient(135deg, #ffe0f0 0%, #fef3c7 50%, #dbeafe 100%);
+  --sm-surface: rgba(255, 255, 255, 0.85);
+  --sm-accent: #ec4899;
+  --sm-accent-text: #ffffff;
+  --sm-border: #f472b6;
+}
+
+.sm-col-neon-dark {
+  --sm-bg: #050816;
+  --sm-surface: rgba(12, 18, 40, 0.86);
+  --sm-text: #f8fafc;
+  --sm-muted: #a5f3fc;
+  --sm-border: var(--fx-c3);
+  --sm-accent: var(--fx-c3);
+  --sm-accent-text: #050816;
+  --sm-accent-soft: rgba(16, 185, 129, 0.18);
+}
+
+.sm-col-monochrome {
+  filter: grayscale(1);
+}
+
+.sm-col-duotone {
+  --sm-bg: #1d4ed8;
+  --sm-surface: #1e3a8a;
+  --sm-text: #ffffff;
+  --sm-muted: #fed7aa;
+  --sm-border: #f97316;
+  --sm-accent: #f97316;
+  --sm-accent-text: #ffffff;
+  --sm-accent-soft: rgba(249, 115, 22, 0.25);
+}
+
+.sm-col-gradient-surfaces {
+  --sm-bg-image: linear-gradient(135deg, color-mix(in srgb, var(--fx-c4) 16%, var(--sm-bg)), color-mix(in srgb, var(--fx-c1) 14%, var(--sm-bg)));
+  --sm-surface: linear-gradient(135deg, color-mix(in srgb, var(--sm-bg) 88%, var(--fx-c4)), color-mix(in srgb, var(--sm-bg) 88%, var(--fx-c1)));
+}
+
+.sm-col-pastel-wash {
+  --sm-bg: #fdfaff;
+  --sm-bg-image: linear-gradient(135deg, #ecfdf5 0%, #eff6ff 50%, #fdf2f8 100%);
+  --sm-surface: rgba(255, 255, 255, 0.78);
+  --sm-text: #334155;
+  --sm-muted: #64748b;
+  --sm-border: rgba(148, 163, 184, 0.28);
+}
+
+.sm-col-sunset {
+  --sm-bg: #fff5ed;
+  --sm-bg-image: linear-gradient(135deg, #ffedd5 0%, #fce7f3 60%, #fde68a 100%);
+  --sm-surface: rgba(255, 255, 255, 0.78);
+  --sm-text: #4c1d24;
+  --sm-muted: #9a3412;
+  --sm-border: rgba(249, 115, 22, 0.35);
+  --sm-accent: #e11d48;
+  --sm-accent-text: #ffffff;
+}
+
+.sm-col-nordic-ice {
+  --sm-bg: #f0f9ff;
+  --sm-bg-image: linear-gradient(180deg, #f0f9ff 0%, #e0f2fe 100%);
+  --sm-surface: rgba(255, 255, 255, 0.86);
+  --sm-text: #0c4a6e;
+  --sm-muted: #0369a1;
+  --sm-border: #bae6fd;
+  --sm-accent: #0284c7;
+  --sm-accent-text: #ffffff;
+}
+
+.sm-col-forest {
+  --sm-bg: #052e16;
+  --sm-surface: rgba(20, 83, 45, 0.72);
+  --sm-text: #ecfdf5;
+  --sm-muted: #bbf7d0;
+  --sm-border: rgba(134, 239, 172, 0.35);
+  --sm-accent: #4ade80;
+  --sm-accent-text: #052e16;
+}
+
+.sm-col-lavender {
+  --sm-bg: #f5f3ff;
+  --sm-surface: #ffffff;
+  --sm-text: #3b0764;
+  --sm-muted: #6d28d9;
+  --sm-border: #ddd6fe;
+  --sm-accent: #7c3aed;
+  --sm-accent-text: #ffffff;
+}
+
+/* =========================================================================
+   4. OPTIONALE GRUNDFARBE (FARB-FOKUS)
+   Überschreibt Akzent, Rahmen & leichte Flächen-Tönung dynamisch.
+   ========================================================================= */
+
+.sm-preview.sm-has-color-focus {
+  --sm-accent: var(--sm-focus-accent);
+  --sm-accent-soft: var(--sm-focus-accent-soft);
+  --sm-border: var(--sm-focus-border);
+}
+
+.sm-preview.sm-has-color-focus .sm-fx-layer {
+  background-color: var(--sm-focus-bg-tint);
+}
+
+.sm-preview.sm-has-color-focus.sm-focus-neutral .sm-btn-primary {
+  color: #ffffff;
+}
+
+/* =========================================================================
+   5. GLAS & OBERFLÄCHEN (kombinierbar mit jedem Stil & Sticker-Set!)
+   ========================================================================= */
+
+.sm-surf-liquid-glass {
+  --sm-surface: color-mix(in srgb, #ffffff 34%, transparent);
+  --sm-backdrop: blur(18px) saturate(190%);
+  --sm-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.85),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.32),
+    0 18px 40px rgba(15, 23, 42, 0.14);
+}
+.sm-surf-liquid-glass .sm-card,
+.sm-surf-liquid-glass .sm-nav,
+.sm-surf-liquid-glass .sm-btn-secondary {
+  border-color: color-mix(in srgb, #ffffff 68%, var(--sm-border));
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, #ffffff 50%, transparent) 0%,
+    color-mix(in srgb, var(--fx-c4) 14%, rgba(255, 255, 255, 0.22)) 100%
+  );
+  backdrop-filter: blur(18px) saturate(190%);
+  -webkit-backdrop-filter: blur(18px) saturate(190%);
+}
+.sm-surf-liquid-glass.sm-appearance-dark .sm-card,
+.sm-surf-liquid-glass.sm-col-dark .sm-card,
+.sm-surf-liquid-glass.sm-col-oled .sm-card,
+.sm-surf-liquid-glass.sm-era-cyberpunk .sm-card,
+.sm-surf-liquid-glass.sm-era-synthwave .sm-card,
+.sm-surf-liquid-glass.sm-col-neon-dark .sm-card,
+.sm-surf-liquid-glass.sm-col-forest .sm-card,
+.sm-surf-liquid-glass.sm-era-sport-arena .sm-card,
+.sm-surf-liquid-glass.sm-era-steampunk .sm-card,
+.sm-surf-liquid-glass.sm-era-scifi-hud .sm-card,
+.sm-surf-liquid-glass.sm-appearance-dark .sm-nav,
+.sm-surf-liquid-glass.sm-col-dark .sm-nav,
+.sm-surf-liquid-glass.sm-col-oled .sm-nav,
+.sm-surf-liquid-glass.sm-era-cyberpunk .sm-nav,
+.sm-surf-liquid-glass.sm-era-synthwave .sm-nav,
+.sm-surf-liquid-glass.sm-col-neon-dark .sm-nav,
+.sm-surf-liquid-glass.sm-col-forest .sm-nav,
+.sm-surf-liquid-glass.sm-era-sport-arena .sm-nav,
+.sm-surf-liquid-glass.sm-era-steampunk .sm-nav,
+.sm-surf-liquid-glass.sm-era-scifi-hud .sm-nav,
+.sm-surf-liquid-glass.sm-appearance-dark .sm-btn-secondary,
+.sm-surf-liquid-glass.sm-col-dark .sm-btn-secondary,
+.sm-surf-liquid-glass.sm-col-oled .sm-btn-secondary,
+.sm-surf-liquid-glass.sm-era-cyberpunk .sm-btn-secondary,
+.sm-surf-liquid-glass.sm-era-synthwave .sm-btn-secondary,
+.sm-surf-liquid-glass.sm-col-neon-dark .sm-btn-secondary,
+.sm-surf-liquid-glass.sm-col-forest .sm-btn-secondary,
+.sm-surf-liquid-glass.sm-era-sport-arena .sm-btn-secondary,
+.sm-surf-liquid-glass.sm-era-steampunk .sm-btn-secondary,
+.sm-surf-liquid-glass.sm-era-scifi-hud .sm-btn-secondary {
+  background: linear-gradient(
+    145deg,
+    rgba(15, 23, 42, 0.72) 0%,
+    color-mix(in srgb, var(--fx-c3) 16%, rgba(15, 23, 42, 0.66)) 100%
+  );
+  border-color: color-mix(in srgb, var(--fx-c3) 50%, rgba(255, 255, 255, 0.25));
+  color: var(--sm-text);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 16px 36px rgba(0, 0, 0, 0.34);
+}
+
+/* Eigenständiger Hell-/Dunkel-Schalter für die Vorschau (unabhängig von Bausteinen) */
+.sm-preview.sm-appearance-dark {
+  --sm-bg: #0f172a;
+  --sm-bg-image: none;
+  --sm-surface: #1e293b;
+  --sm-surface-solid: #1e293b;
+  --sm-text: #f1f5f9;
+  --sm-muted: #cbd5e1;
+  --sm-border: rgba(148, 163, 184, 0.28);
+  --sm-accent: #38bdf8;
+  --sm-accent-text: #0f172a;
+  --sm-accent-soft: rgba(56, 189, 248, 0.18);
+  --sm-shadow: 0 12px 32px rgba(0, 0, 0, 0.36);
+}
+.sm-preview.sm-appearance-dark.sm-col-oled {
+  --sm-bg: #000000;
+  --sm-surface: #0b0b0e;
+}
+.sm-preview.sm-appearance-dark.sm-has-color-focus {
+  --sm-accent: var(--sm-focus-accent);
+  --sm-accent-text: #ffffff;
+  --sm-accent-soft: var(--sm-focus-accent-soft);
+  --sm-border: var(--sm-focus-border);
+}
+/* Harmonische Dunkelmodus-Abstimmung für Pastel-Wash, Groovy, Y2K & Editorial */
+.sm-preview.sm-appearance-dark.sm-col-pastel-wash {
+  --sm-bg: #120919;
+  --sm-surface: rgba(31, 18, 42, 0.86);
+  --sm-surface-solid: #1f122a;
+  --sm-text: #fdf2f8;
+  --sm-muted: #e5c9da;
+  --sm-bg-image:
+    radial-gradient(ellipse 68% 46% at 18% 12%, color-mix(in srgb, var(--fx-c1) 20%, transparent), transparent 72%),
+    radial-gradient(ellipse 58% 42% at 86% 24%, color-mix(in srgb, var(--fx-c3) 14%, transparent), transparent 72%),
+    radial-gradient(ellipse 62% 48% at 52% 92%, color-mix(in srgb, var(--fx-c4) 18%, transparent), transparent 75%);
+}
+.sm-preview.sm-appearance-dark.sm-era-groovy {
+  --sm-border-radius: 22px;
+}
+.sm-preview.sm-appearance-dark.sm-era-y2k .sm-card,
+.sm-preview.sm-appearance-dark.sm-era-y2k .sm-nav {
+  background-image: linear-gradient(
+    145deg,
+    color-mix(in srgb, #ffffff 7%, transparent) 0%,
+    color-mix(in srgb, var(--fx-c1) 11%, rgba(22, 12, 32, 0.88)) 52%,
+    color-mix(in srgb, var(--fx-c3) 8%, rgba(22, 12, 32, 0.88)) 100%
+  );
+}
+.sm-preview.sm-appearance-dark.sm-era-editorial .sm-headline {
+  font-family: "Fraunces", Georgia, serif;
+}
+.sm-preview.sm-appearance-dark.sm-era-editorial .sm-footer {
+  border-top-color: color-mix(in srgb, var(--sm-accent) 45%, rgba(255, 255, 255, 0.16));
+}
+.sm-preview.sm-appearance-dark .sm-sticker-item > div {
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5), 0 0 0 2px rgba(255, 255, 255, 0.92);
+}
+.sm-preview.sm-appearance-dark.sm-surf-ice-crystal .sm-card,
+.sm-preview.sm-appearance-dark.sm-surf-ice-crystal .sm-nav {
+  background: linear-gradient(135deg, rgba(14, 116, 144, 0.34), rgba(15, 23, 42, 0.72));
+  border-color: rgba(125, 211, 252, 0.52);
+  color: #f0f9ff;
+}
+.sm-preview.sm-appearance-dark.sm-surf-soap-bubble .sm-card,
+.sm-preview.sm-appearance-dark.sm-surf-soap-bubble .sm-nav {
+  background: linear-gradient(
+    125deg,
+    color-mix(in srgb, var(--fx-c1) 20%, rgba(15, 23, 42, 0.68)),
+    color-mix(in srgb, var(--fx-c3) 18%, rgba(15, 23, 42, 0.68)),
+    color-mix(in srgb, var(--fx-c4) 22%, rgba(15, 23, 42, 0.68))
+  );
+  color: #f8fafc;
+}
+.sm-preview.sm-appearance-dark.sm-surf-ceramic .sm-card,
+.sm-preview.sm-appearance-dark.sm-surf-ceramic .sm-nav {
+  background: linear-gradient(145deg, #273244 0%, #1c2433 100%);
+  border-color: rgba(148, 163, 184, 0.25);
+  color: #f1f5f9;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 12px 26px rgba(0, 0, 0, 0.35);
+}
+.sm-preview.sm-appearance-dark.sm-surf-neumorph {
+  --sm-bg: #1e2430;
+  --sm-surface: #1e2430;
+}
+.sm-preview.sm-appearance-dark.sm-surf-neumorph .sm-card,
+.sm-preview.sm-appearance-dark.sm-surf-neumorph .sm-nav,
+.sm-preview.sm-appearance-dark.sm-surf-neumorph .sm-btn-secondary {
+  box-shadow: 7px 7px 16px rgba(0, 0, 0, 0.55), -5px -5px 14px rgba(255, 255, 255, 0.06);
+  border-color: transparent;
+}
+.sm-preview.sm-appearance-dark.sm-surf-frosted-glass .sm-card,
+.sm-preview.sm-appearance-dark.sm-surf-frosted-glass .sm-nav {
+  background: rgba(30, 41, 59, 0.66);
+  border-color: rgba(148, 163, 184, 0.32);
+}
+.sm-preview.sm-appearance-dark.sm-col-cream,
+.sm-preview.sm-appearance-dark.sm-era-minimal,
+.sm-preview.sm-appearance-dark.sm-era-gallery {
+  --sm-bg: #0f172a;
+  --sm-surface: #1e293b;
+  --sm-text: #f1f5f9;
+  --sm-muted: #cbd5e1;
+}
+
+.sm-preview.sm-appearance-light {
+  --sm-bg: #ffffff;
+  --sm-bg-image: none;
+  --sm-surface: #f8fafc;
+  --sm-surface-solid: #f8fafc;
+  --sm-text: #0f172a;
+  --sm-muted: #475569;
+  --sm-border: rgba(15, 23, 42, 0.14);
+}
+.sm-preview.sm-appearance-light.sm-has-color-focus {
+  --sm-accent: var(--sm-focus-accent);
+  --sm-accent-soft: var(--sm-focus-accent-soft);
+  --sm-border: var(--sm-focus-border);
+}
+.sm-preview.sm-appearance-light.sm-surf-liquid-glass .sm-card,
+.sm-preview.sm-appearance-light.sm-surf-liquid-glass .sm-nav,
+.sm-preview.sm-appearance-light.sm-surf-liquid-glass .sm-btn-secondary {
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, #ffffff 68%, transparent) 0%,
+    color-mix(in srgb, var(--fx-c4) 16%, rgba(255, 255, 255, 0.34)) 100%
+  );
+  border-color: color-mix(in srgb, var(--sm-border) 55%, rgba(255, 255, 255, 0.85));
+  color: #0f172a;
+}
+
+/* Hoher Kontrast für Badges auf dunklen Themes (auch mit aktivem Farb-Fokus) */
+.sm-appearance-dark .sm-badge,
+.sm-col-dark .sm-badge,
+.sm-col-oled .sm-badge,
+.sm-preview:not(.sm-appearance-light).sm-col-neon-dark .sm-badge,
+.sm-preview:not(.sm-appearance-light).sm-col-forest .sm-badge,
+.sm-preview:not(.sm-appearance-light).sm-era-synthwave .sm-badge,
+.sm-preview:not(.sm-appearance-light).sm-era-cyberpunk .sm-badge,
+.sm-preview:not(.sm-appearance-light).sm-era-scifi-hud .sm-badge,
+.sm-preview:not(.sm-appearance-light).sm-era-terminal .sm-badge,
+.sm-preview:not(.sm-appearance-light).sm-era-sport-arena .sm-badge,
+.sm-preview:not(.sm-appearance-light).sm-era-steampunk .sm-badge {
+  color: color-mix(in srgb, var(--sm-accent) 28%, #ffffff);
+  background: color-mix(in srgb, var(--sm-accent) 24%, rgba(15, 23, 42, 0.62));
+  border-color: color-mix(in srgb, var(--sm-accent) 58%, transparent);
+}
+.sm-preview.sm-appearance-light .sm-badge {
+  color: color-mix(in srgb, var(--sm-accent) 82%, #0f172a);
+  background: color-mix(in srgb, var(--sm-accent) 14%, #ffffff);
+  border-color: color-mix(in srgb, var(--sm-accent) 36%, transparent);
+}
+
+/* Hoher Kontrast für dunkle Vibes, wenn Nutzer oben bewusst „Hell" wählt */
+.sm-preview.sm-appearance-light.sm-era-cyberpunk .sm-headline,
+.sm-preview.sm-appearance-light.sm-era-synthwave .sm-headline,
+.sm-preview.sm-appearance-light.sm-era-steampunk .sm-headline,
+.sm-preview.sm-appearance-light.sm-era-terminal .sm-headline,
+.sm-preview.sm-appearance-light.sm-era-scifi-hud .sm-headline,
+.sm-preview.sm-appearance-light.sm-era-sport-arena .sm-headline,
+.sm-preview.sm-appearance-light.sm-col-neon-dark .sm-headline,
+.sm-preview.sm-appearance-light.sm-col-forest .sm-headline {
+  color: #0f172a;
+  text-shadow: none;
+}
+.sm-preview.sm-appearance-light.sm-era-cyberpunk .sm-card,
+.sm-preview.sm-appearance-light.sm-era-synthwave .sm-card,
+.sm-preview.sm-appearance-light.sm-era-steampunk .sm-card,
+.sm-preview.sm-appearance-light.sm-era-terminal .sm-card,
+.sm-preview.sm-appearance-light.sm-era-scifi-hud .sm-card,
+.sm-preview.sm-appearance-light.sm-era-sport-arena .sm-card,
+.sm-preview.sm-appearance-light.sm-col-neon-dark .sm-card,
+.sm-preview.sm-appearance-light.sm-col-forest .sm-card {
+  color: #0f172a;
+}
+
+.sm-surf-frosted-glass {
+  --sm-backdrop: blur(12px) saturate(140%);
+}
+.sm-surf-frosted-glass .sm-card,
+.sm-surf-frosted-glass .sm-nav {
+  background: color-mix(in srgb, var(--sm-surface) 62%, transparent);
+  backdrop-filter: blur(12px) saturate(140%);
+  -webkit-backdrop-filter: blur(12px) saturate(140%);
+}
+
+.sm-surf-ice-crystal .sm-card,
+.sm-surf-ice-crystal .sm-nav {
+  background: linear-gradient(135deg, rgba(240, 249, 255, 0.85), rgba(186, 230, 253, 0.55));
+  border-color: #7dd3fc;
+  box-shadow: inset 0 2px 0 #ffffff, 0 12px 28px rgba(2, 132, 199, 0.16);
+  backdrop-filter: blur(10px);
+}
+
+.sm-surf-soap-bubble .sm-card,
+.sm-surf-soap-bubble .sm-nav {
+  background: linear-gradient(
+    125deg,
+    color-mix(in srgb, var(--fx-c1) 14%, rgba(255, 255, 255, 0.72)),
+    color-mix(in srgb, var(--fx-c3) 14%, rgba(255, 255, 255, 0.72)),
+    color-mix(in srgb, var(--fx-c4) 16%, rgba(255, 255, 255, 0.72))
+  );
+  box-shadow:
+    inset 0 2px 10px rgba(255, 255, 255, 0.9),
+    inset 0 -3px 10px color-mix(in srgb, var(--fx-c1) 24%, transparent),
+    0 12px 30px rgba(15, 23, 42, 0.08);
+  backdrop-filter: blur(12px);
+}
+
+.sm-surf-hologram .sm-card,
+.sm-surf-hologram .sm-btn-primary {
+  background-image: linear-gradient(
+    120deg,
+    color-mix(in srgb, var(--fx-c1) 24%, transparent),
+    color-mix(in srgb, var(--fx-c2) 22%, transparent),
+    color-mix(in srgb, var(--fx-c3) 24%, transparent),
+    color-mix(in srgb, var(--fx-c4) 24%, transparent)
+  );
+  background-size: 260% 260%;
+  animation: sm-holo-shift 7s ease infinite;
+}
+
+.sm-surf-chrome .sm-card,
+.sm-surf-chrome .sm-nav {
+  background: linear-gradient(175deg, #f8fafc 0%, #cbd5e1 28%, #f1f5f9 52%, #94a3b8 100%);
+  color: #0f172a;
+  border-color: #64748b;
+  box-shadow: inset 0 1px 0 #fff, 0 8px 20px rgba(15, 23, 42, 0.16);
+}
+
+.sm-surf-brushed-alu .sm-card,
+.sm-surf-brushed-alu .sm-nav {
+  background:
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.18) 0 1px, rgba(0, 0, 0, 0.03) 1px 2px),
+    linear-gradient(180deg, #e2e8f0, #cbd5e1);
+  color: #0f172a;
+  border-color: #94a3b8;
+}
+
+.sm-surf-matte-rubber .sm-card,
+.sm-surf-matte-rubber .sm-nav {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 -2px 6px rgba(0, 0, 0, 0.18);
+}
+
+.sm-surf-neumorph {
+  --sm-bg: #e6e9ef;
+  --sm-surface: #e6e9ef;
+  --sm-border: transparent;
+}
+.sm-surf-neumorph .sm-card,
+.sm-surf-neumorph .sm-nav,
+.sm-surf-neumorph .sm-btn-secondary {
+  box-shadow: 7px 7px 16px rgba(163, 177, 198, 0.6), -7px -7px 16px rgba(255, 255, 255, 0.88);
+  border-color: transparent;
+}
+
+.sm-surf-paper-cutout .sm-card,
+.sm-surf-paper-cutout .sm-nav {
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.9),
+    0 6px 0 color-mix(in srgb, var(--sm-text) 9%, transparent),
+    0 12px 22px rgba(15, 23, 42, 0.12);
+}
+
+.sm-surf-specular .sm-card,
+.sm-surf-specular .sm-nav,
+.sm-surf-specular .sm-btn-primary {
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.72), var(--sm-shadow);
+}
+
+.sm-surf-ceramic .sm-card,
+.sm-surf-ceramic .sm-nav {
+  background: linear-gradient(145deg, #ffffff 0%, #f5f0e8 100%);
+  box-shadow: inset 0 2px 3px #ffffff, 0 10px 24px rgba(120, 90, 60, 0.1);
+}
+
+.sm-surf-velvet .sm-card,
+.sm-surf-velvet .sm-nav {
+  box-shadow: inset 0 18px 36px rgba(255, 255, 255, 0.08), inset 0 -18px 36px rgba(0, 0, 0, 0.18), 0 14px 30px rgba(0, 0, 0, 0.22);
+}
+
+/* =========================================================================
+   6. LEUCHTEFFEKTE (reagieren live auf --fx-c1..c4 aus dem Farb-Fokus!)
+   ========================================================================= */
+
+@keyframes sm-rgb-flow-anim {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+@keyframes sm-holo-shift {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+@keyframes sm-pulse-glow {
+  0%, 100% { opacity: 0.78; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.012); }
+}
+
+@keyframes sm-aurora-drift {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  50% { transform: translate(4%, -3%) scale(1.08); }
+}
+
+@keyframes sm-float-sticker {
+  0%, 100% { transform: translateY(0) rotate(var(--stk-rot, 0deg)); }
+  50% { transform: translateY(-10px) rotate(calc(var(--stk-rot, 0deg) + 4deg)); }
+}
+
+@keyframes sm-shine-sweep {
+  0% { transform: translateX(-120%) skewX(-20deg); }
+  100% { transform: translateX(220%) skewX(-20deg); }
+}
+
+@keyframes sm-hue-drift {
+  0% { filter: hue-rotate(0deg); }
+  50% { filter: hue-rotate(28deg); }
+  100% { filter: hue-rotate(0deg); }
+}
+
+.sm-fx-rgb-flow {
+  box-shadow: inset 0 0 0 3px transparent;
+}
+.sm-fx-rgb-flow::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  padding: 4px;
+  background: linear-gradient(90deg, var(--fx-c1), var(--fx-c2), var(--fx-c3), var(--fx-c4), var(--fx-c1));
+  background-size: 300% 300%;
+  animation: sm-rgb-flow-anim 4.5s linear infinite;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+  z-index: 6;
+}
+.sm-fx-rgb-flow .sm-card,
+.sm-fx-rgb-flow .sm-nav {
+  border-color: transparent;
+  box-shadow:
+    0 0 0 2px var(--fx-c1),
+    0 0 22px color-mix(in srgb, var(--fx-c3) 38%, transparent),
+    var(--sm-shadow);
+  animation: sm-rgb-border-cycle 4.5s linear infinite;
+}
+@keyframes sm-rgb-border-cycle {
+  0% { box-shadow: 0 0 0 2px var(--fx-c1), 0 0 20px color-mix(in srgb, var(--fx-c1) 42%, transparent); }
+  33% { box-shadow: 0 0 0 2px var(--fx-c2), 0 0 20px color-mix(in srgb, var(--fx-c2) 42%, transparent); }
+  66% { box-shadow: 0 0 0 2px var(--fx-c3), 0 0 20px color-mix(in srgb, var(--fx-c3) 42%, transparent); }
+  100% { box-shadow: 0 0 0 2px var(--fx-c4), 0 0 20px color-mix(in srgb, var(--fx-c4) 42%, transparent); }
+}
+
+.sm-fx-neon-glow .sm-card,
+.sm-fx-neon-glow .sm-nav,
+.sm-fx-neon-glow .sm-btn-primary {
+  border-color: var(--fx-c3);
+  box-shadow:
+    0 0 12px color-mix(in srgb, var(--fx-c3) 55%, transparent),
+    0 0 28px color-mix(in srgb, var(--fx-c4) 32%, transparent),
+    inset 0 0 12px color-mix(in srgb, var(--fx-c3) 14%, transparent);
+}
+.sm-fx-neon-glow .sm-headline {
+  text-shadow: 0 0 18px color-mix(in srgb, var(--fx-c3) 55%, transparent);
+}
+
+.sm-fx-laser-grid .sm-fx-layer {
+  background-image:
+    linear-gradient(to top, color-mix(in srgb, var(--fx-c1) 28%, transparent) 0%, transparent 56%),
+    linear-gradient(color-mix(in srgb, var(--fx-c4) 18%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--fx-c4) 18%, transparent) 1px, transparent 1px);
+  background-size: 100% 100%, 40px 40px, 40px 40px;
+}
+
+.sm-fx-biolum .sm-fx-layer {
+  background:
+    radial-gradient(circle at 20% 30%, color-mix(in srgb, var(--fx-c3) 42%, transparent), transparent 46%),
+    radial-gradient(circle at 82% 72%, color-mix(in srgb, var(--fx-c4) 40%, transparent), transparent 48%);
+}
+
+.sm-fx-aurora .sm-fx-layer {
+  background:
+    radial-gradient(ellipse 65% 45% at 20% 12%, color-mix(in srgb, var(--fx-c3) 46%, transparent), transparent 70%),
+    radial-gradient(ellipse 60% 45% at 80% 18%, color-mix(in srgb, var(--fx-c4) 42%, transparent), transparent 70%),
+    radial-gradient(ellipse 55% 40% at 50% 48%, color-mix(in srgb, var(--fx-c1) 32%, transparent), transparent 72%);
+  animation: sm-aurora-drift 10s ease-in-out infinite;
+}
+
+.sm-fx-spotlight .sm-fx-layer {
+  background:
+    radial-gradient(ellipse 55% 50% at 50% 0%, color-mix(in srgb, var(--fx-c2) 32%, rgba(255, 255, 255, 0.35)), transparent 72%);
+}
+
+.sm-fx-scanlines::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    0deg,
+    rgba(0, 0, 0, 0.08) 0px,
+    rgba(0, 0, 0, 0.08) 1px,
+    transparent 1px,
+    transparent 4px
+  );
+  pointer-events: none;
+  z-index: 5;
+}
+
+.sm-fx-color-pulse .sm-card {
+  animation: sm-pulse-glow 3.4s ease-in-out infinite;
+}
+
+.sm-fx-rim-light .sm-card,
+.sm-fx-rim-light .sm-nav {
+  box-shadow:
+    inset -2px 2px 0 color-mix(in srgb, var(--fx-c4) 55%, rgba(255, 255, 255, 0.65)),
+    var(--sm-shadow);
+}
+
+.sm-fx-duotone-glow .sm-fx-layer {
+  background:
+    radial-gradient(circle at 12% 16%, color-mix(in srgb, var(--fx-c1) 35%, transparent), transparent 48%),
+    radial-gradient(circle at 88% 84%, color-mix(in srgb, var(--fx-c4) 35%, transparent), transparent 48%);
+}
+
+/* =========================================================================
+   7. FORMEN, RAHMEN, TIEFE & DYNAMIK
+   ========================================================================= */
+
+.sm-shp-cyber-cut .sm-card,
+.sm-shp-cyber-cut .sm-btn-primary,
+.sm-shp-cyber-cut .sm-btn-secondary {
+  clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);
+}
+
+.sm-shp-blobs .sm-card {
+  border-radius: 32px 14px 36px 18px / 22px 34px 16px 30px;
+}
+.sm-shp-blobs .sm-btn-primary,
+.sm-shp-blobs .sm-btn-secondary {
+  border-radius: 22px 12px 24px 14px;
+}
+
+.sm-brd-thick .sm-card,
+.sm-brd-thick .sm-nav,
+.sm-brd-thick .sm-btn-secondary,
+.sm-brd-thick .sm-input {
+  border-color: var(--sm-text);
+}
+
+.sm-brd-hairline .sm-card,
+.sm-brd-hairline .sm-nav {
+  box-shadow: none;
+}
+
+.sm-dpt-brutalist .sm-card,
+.sm-dpt-brutalist .sm-nav,
+.sm-dpt-brutalist .sm-btn-primary,
+.sm-dpt-brutalist .sm-btn-secondary {
+  box-shadow: 6px 6px 0 color-mix(in srgb, var(--sm-text) 92%, #000);
+}
+/* Harmonisches Zusammenspiel: versetzter harter Schatten + RGB-Flow + Neon-Glow */
+.sm-dpt-brutalist.sm-fx-rgb-flow .sm-card,
+.sm-dpt-brutalist.sm-fx-rgb-flow .sm-nav {
+  box-shadow:
+    6px 6px 0 color-mix(in srgb, var(--fx-c4) 72%, #0d0712),
+    0 0 0 1.5px var(--fx-c1),
+    0 0 22px color-mix(in srgb, var(--fx-c1) 30%, transparent);
+  animation: sm-rgb-brutal-cycle 4.8s linear infinite;
+}
+.sm-dpt-brutalist.sm-fx-neon-glow .sm-btn-primary {
+  box-shadow:
+    4px 4px 0 color-mix(in srgb, var(--fx-c4) 78%, #0d0712),
+    0 0 18px color-mix(in srgb, var(--fx-c1) 42%, transparent);
+}
+@keyframes sm-rgb-brutal-cycle {
+  0% {
+    box-shadow:
+      6px 6px 0 color-mix(in srgb, var(--fx-c4) 72%, #0d0712),
+      0 0 0 1.5px var(--fx-c1),
+      0 0 20px color-mix(in srgb, var(--fx-c1) 34%, transparent);
+  }
+  33% {
+    box-shadow:
+      6px 6px 0 color-mix(in srgb, var(--fx-c1) 70%, #0d0712),
+      0 0 0 1.5px var(--fx-c2),
+      0 0 20px color-mix(in srgb, var(--fx-c2) 32%, transparent);
+  }
+  66% {
+    box-shadow:
+      6px 6px 0 color-mix(in srgb, var(--fx-c2) 62%, #0d0712),
+      0 0 0 1.5px var(--fx-c3),
+      0 0 20px color-mix(in srgb, var(--fx-c3) 26%, transparent);
+  }
+  100% {
+    box-shadow:
+      6px 6px 0 color-mix(in srgb, var(--fx-c4) 72%, #0d0712),
+      0 0 0 1.5px var(--fx-c4),
+      0 0 20px color-mix(in srgb, var(--fx-c4) 34%, transparent);
+  }
+}
+
+.sm-dpt-long-shadow .sm-card,
+.sm-dpt-long-shadow .sm-btn-primary {
+  box-shadow:
+    3px 3px 0 color-mix(in srgb, var(--sm-accent) 26%, transparent),
+    6px 6px 0 color-mix(in srgb, var(--sm-accent) 18%, transparent),
+    9px 9px 0 color-mix(in srgb, var(--sm-accent) 10%, transparent);
+}
+
+.sm-dpt-float .sm-card,
+.sm-dpt-float .sm-nav {
+  box-shadow: 0 22px 45px rgba(15, 23, 42, 0.14);
+}
+
+.sm-dpt-tilt .sm-card:nth-child(3n + 1) {
+  transform: rotate(-1.6deg);
+}
+.sm-dpt-tilt .sm-card:nth-child(3n + 2) {
+  transform: rotate(1.4deg);
+}
+.sm-dpt-tilt .sm-card:nth-child(3n) {
+  transform: rotate(-0.8deg);
+}
+
+.sm-dpt-overlap .sm-stats-bar {
+  margin-top: -1.1rem;
+  position: relative;
+  z-index: 4;
+}
+.sm-dpt-overlap .sm-card-grid .sm-card:nth-child(2) {
+  transform: translateY(-10px);
+}
+
+.sm-shp-notebook-tabs .sm-card {
+  border-top: 6px solid var(--sm-accent);
+}
+
+.sm-shp-inner-glow-border .sm-card {
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--sm-accent) 45%, transparent), var(--sm-shadow);
+}
+
+/* =========================================================================
+   8. TYPOGRAFIE, LAYOUT-DICHTE & BEWEGUNG
+   ========================================================================= */
+
+.sm-typ-display .sm-headline {
+  font-family: "Bricolage Grotesque", sans-serif;
+  letter-spacing: -0.025em;
+}
+
+.sm-typ-handwriting .sm-headline,
+.sm-typ-handwriting .sm-brand {
+  font-family: "Caveat", cursive;
+  font-size: 1.35em;
+  line-height: 1.02;
+}
+
+.sm-typ-pixel .sm-headline,
+.sm-typ-pixel .sm-brand,
+.sm-typ-pixel .sm-stat-value {
+  font-family: "Silkscreen", monospace;
+  font-size: 0.92em;
+  line-height: 1.25;
+}
+
+.sm-typ-ultralight .sm-headline,
+.sm-typ-ultralight .sm-stat-value {
+  font-weight: 300;
+}
+
+.sm-typ-ultrabold .sm-headline,
+.sm-typ-ultrabold .sm-brand,
+.sm-typ-ultrabold .sm-btn-primary {
+  font-weight: 800;
+}
+
+.sm-typ-uppercase .sm-headline,
+.sm-typ-uppercase .sm-badge,
+.sm-typ-uppercase .sm-card-title {
+  text-transform: uppercase;
+}
+
+.sm-typ-wide-tracking .sm-headline,
+.sm-typ-wide-tracking .sm-badge,
+.sm-typ-wide-tracking .sm-brand {
+  letter-spacing: 0.1em;
+}
+
+.sm-typ-editorial-italic .sm-headline {
+  font-style: italic;
+}
+
+.sm-lay-compact {
+  --sm-pad: 1rem;
+  --sm-gap: 0.7rem;
+  --sm-card-pad: 0.85rem;
+}
+
+.sm-lay-standard {
+  --sm-pad: 1.75rem;
+  --sm-gap: 1.25rem;
+  --sm-card-pad: 1.25rem;
+}
+
+.sm-lay-airy {
+  --sm-pad: 2.75rem;
+  --sm-gap: 2.1rem;
+  --sm-card-pad: 1.8rem;
+}
+
+/* Balance, wenn „Kompakt / Dicht" und „Luftig / Extra Whitespace" gleichzeitig aktiv sind */
+.sm-lay-compact.sm-lay-airy {
+  --sm-pad: 2.35rem;
+  --sm-gap: 1.65rem;
+  --sm-card-pad: 1rem;
+}
+
+.sm-lay-centered .sm-hero {
+  text-align: center;
+  align-items: center;
+}
+.sm-lay-centered .sm-hero-actions {
+  justify-content: center;
+}
+
+.sm-lay-asymmetric .sm-card-grid {
+  grid-template-columns: 1.35fr 1fr 0.9fr !important;
+}
+
+.sm-lay-card-stack .sm-card-grid {
+  grid-template-columns: 1fr !important;
+}
+
+.sm-lay-wide-canvas .sm-preview-inner {
+  padding-inline: 1rem;
+}
+
+/* Bewegung & Interaktion */
+.sm-mot-none *,
+.sm-mot-none::before,
+.sm-mot-none::after {
+  animation: none !important;
+  transition: none !important;
+}
+
+.sm-mot-hover-lift .sm-card:hover,
+.sm-mot-hover-lift .sm-btn-primary:hover {
+  transform: translateY(-5px);
+}
+
+.sm-mot-bounce .sm-card:hover,
+.sm-mot-bounce .sm-btn-primary:hover {
+  transform: translateY(-4px) rotate(-1deg) scale(1.02);
+  transition: transform 280ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.sm-mot-float-stickers .sm-sticker-item {
+  animation: sm-float-sticker 4.4s ease-in-out infinite;
+}
+
+.sm-mot-shine .sm-btn-primary,
+.sm-mot-shine .sm-card {
+  overflow: hidden;
+}
+.sm-mot-shine .sm-btn-primary::after,
+.sm-mot-shine .sm-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.35), transparent);
+  animation: sm-shine-sweep 3.8s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.sm-mot-hue-drift {
+  animation: sm-hue-drift 9s ease-in-out infinite;
+}
+
+.sm-mot-glow-hover .sm-card:hover {
+  border-color: var(--sm-accent);
+  box-shadow: 0 0 24px color-mix(in srgb, var(--sm-accent) 42%, transparent);
+}
+
+.sm-mot-slow-zoom .sm-card:hover {
+  transform: scale(1.025);
+  transition: transform 420ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sm-preview *,
+  .sm-preview::before,
+  .sm-preview::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -1,0 +1,892 @@
+import {
+  AppearanceMode,
+  ColorFocusState,
+  DemoTemplateId,
+  ExperienceMode,
+  MoodTag,
+  ReferenceImage,
+  StickerIconSpec,
+  StyleBlock,
+  StyleCategoryId,
+} from '../types/style';
+import { STYLE_BLOCKS_BY_ID } from '../data/blocks';
+import { STYLE_CATEGORIES } from '../data/categories';
+import { STICKER_SETS } from '../data/stickers';
+import { DEMO_TEMPLATES } from '../data/templates';
+
+const LIGHT_POLARITY_IDS = new Set(['col-light']);
+const DARK_POLARITY_IDS = new Set(['col-dark', 'col-oled']);
+
+/**
+ * Synchronisiert das An-/Ausschalten einzelner Bausteine mit dem unabhängigen
+ * Hell-/Dunkel-Schalter, damit sich z. B. „Dunkelmodus" und der Schalter nie widersprechen.
+ */
+export function toggleBlockWithAppearance(
+  activeIds: string[],
+  currentAppearance: AppearanceMode,
+  blockId: string,
+): { activeIds: string[]; appearance: AppearanceMode } {
+  const isActive = activeIds.includes(blockId);
+
+  if (DARK_POLARITY_IDS.has(blockId)) {
+    if (isActive) {
+      return {
+        activeIds: activeIds.filter((id) => id !== blockId),
+        appearance: currentAppearance,
+      };
+    }
+    const cleaned = activeIds.filter((id) => !LIGHT_POLARITY_IDS.has(id) && !DARK_POLARITY_IDS.has(id));
+    return {
+      activeIds: [...cleaned, blockId],
+      appearance: 'dark',
+    };
+  }
+
+  if (LIGHT_POLARITY_IDS.has(blockId)) {
+    if (isActive) {
+      return {
+        activeIds: activeIds.filter((id) => id !== blockId),
+        appearance: currentAppearance,
+      };
+    }
+    const cleaned = activeIds.filter((id) => !DARK_POLARITY_IDS.has(id) && !LIGHT_POLARITY_IDS.has(id));
+    return {
+      activeIds: [...cleaned, blockId],
+      appearance: 'light',
+    };
+  }
+
+  return {
+    activeIds: isActive
+      ? activeIds.filter((id) => id !== blockId)
+      : [...activeIds, blockId],
+    appearance: currentAppearance,
+  };
+}
+
+/**
+ * Schaltet den Hell-/Dunkel-Schalter um und entfernt widersprüchliche
+ * Polaritäts-Bausteine (Hellmodus / Dunkelmodus / OLED), während alle anderen
+ * Bausteine und die Grundfarbe vollständig erhalten bleiben.
+ */
+export function applyAppearanceSwitch(
+  activeIds: string[],
+  nextAppearance: AppearanceMode,
+): string[] {
+  if (nextAppearance === 'light') {
+    return activeIds.filter((id) => !DARK_POLARITY_IDS.has(id));
+  }
+  return activeIds.filter((id) => !LIGHT_POLARITY_IDS.has(id));
+}
+
+export interface HSL {
+  h: number; // 0..360
+  s: number; // 0..100
+  l: number; // 0..100
+}
+
+/** Konvertiert #RRGGBB in HSL-Werte. */
+export function hexToHsl(hex: string): HSL {
+  const clean = hex.replace('#', '').trim();
+  const full = clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean;
+  const intVal = Number.parseInt(full, 16);
+  const r = Number.isNaN(intVal) ? 0.1 : ((intVal >> 16) & 255) / 255;
+  const g = Number.isNaN(intVal) ? 0.5 : ((intVal >> 8) & 255) / 255;
+  const b = Number.isNaN(intVal) ? 0.3 : (intVal & 255) / 255;
+
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const delta = max - min;
+  let h = 0;
+  if (delta !== 0) {
+    if (max === r) h = ((g - b) / delta) % 6;
+    else if (max === g) h = (b - r) / delta + 2;
+    else h = (r - g) / delta + 4;
+    h *= 60;
+    if (h < 0) h += 360;
+  }
+  const l = (max + min) / 2;
+  const s = delta === 0 ? 0 : delta / (1 - Math.abs(2 * l - 1));
+  return {
+    h: Math.round(h),
+    s: Math.round(s * 100),
+    l: Math.round(l * 100),
+  };
+}
+
+/** Konvertiert HSL nach #RRGGBB. */
+export function hslToHex(h: number, s: number, l: number): string {
+  const hue = ((h % 360) + 360) % 360;
+  const sat = Math.max(0, Math.min(100, s)) / 100;
+  const lig = Math.max(0, Math.min(100, l)) / 100;
+  const c = (1 - Math.abs(2 * lig - 1)) * sat;
+  const x = c * (1 - Math.abs(((hue / 60) % 2) - 1));
+  const m = lig - c / 2;
+  let r = 0,
+    g = 0,
+    b = 0;
+  if (hue < 60) [r, g, b] = [c, x, 0];
+  else if (hue < 120) [r, g, b] = [x, c, 0];
+  else if (hue < 180) [r, g, b] = [0, c, x];
+  else if (hue < 240) [r, g, b] = [0, x, c];
+  else if (hue < 300) [r, g, b] = [x, 0, c];
+  else [r, g, b] = [c, 0, x];
+
+  const toHex = (v: number) =>
+    Math.round((v + m) * 255)
+      .toString(16)
+      .padStart(2, '0');
+  return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+}
+
+/** Kürzester Winkel-Abstand zwischen zwei Farbtönen (-180..180). */
+function shortestHueDelta(from: number, to: number): number {
+  let d = ((to - from + 540) % 360) - 180;
+  if (d < -180) d += 360;
+  return d;
+}
+
+/**
+ * Berechnet die 4 Effekt-Farben (`--fx-c1`..`--fx-c4`) für RGB-Flow, Neon, Aurora & Hologramm.
+ * - Wenn Farb-Fokus AUS (oder 0 %): volles Regenbogen-Spektrum.
+ * - Wenn Farb-Fokus AN: verschiebt alle 4 Stopps anteilig in Richtung der Grundfarbe,
+ *   sodass z. B. "Grün-RGB" bei 80 % aus Limette, Smaragd, Mint und Türkis besteht!
+ */
+export function computeEffectPalette(colorFocus: ColorFocusState): {
+  c1: string;
+  c2: string;
+  c3: string;
+  c4: string;
+  accent: string;
+  accentSoft: string;
+  borderTint: string;
+  bgTint: string;
+  isFocused: boolean;
+  isNeutral: boolean;
+} {
+  const defaultRainbow = ['#ff3b6b', '#facc15', '#10b981', '#3b82f6'];
+  if (!colorFocus.enabled || colorFocus.strength <= 0) {
+    return {
+      c1: defaultRainbow[0],
+      c2: defaultRainbow[1],
+      c3: defaultRainbow[2],
+      c4: defaultRainbow[3],
+      accent: '#2563eb',
+      accentSoft: 'rgba(37, 99, 235, 0.12)',
+      borderTint: 'rgba(15, 23, 42, 0.12)',
+      bgTint: 'rgba(37, 99, 235, 0.04)',
+      isFocused: false,
+      isNeutral: false,
+    };
+  }
+
+  const strength = Math.max(0, Math.min(100, colorFocus.strength)) / 100;
+  const base = hexToHsl(colorFocus.hex);
+  const isNeutral = base.s < 10;
+
+  if (isNeutral) {
+    // Schwarz/Weiß-Fokus lenkt Effekte auf kühle Silber-/Graphit-Nuancen
+    const satScale = Math.round((1 - strength) * 75);
+    return {
+      c1: hslToHex(220, satScale, 25),
+      c2: hslToHex(220, satScale, 52),
+      c3: hslToHex(220, satScale, 76),
+      c4: hslToHex(220, satScale, 40),
+      accent: '#18181b',
+      accentSoft: 'rgba(24, 24, 27, 0.12)',
+      borderTint: `rgba(24, 24, 27, ${(0.12 + strength * 0.45).toFixed(2)})`,
+      bgTint: `rgba(24, 24, 27, ${(strength * 0.08).toFixed(2)})`,
+      isFocused: true,
+      isNeutral: true,
+    };
+  }
+
+  // Nuancierte Bandbreite um die Grundfarbe (analoges Spektrum)
+  const targetOffsets = [-28, -6, 18, 42];
+  const targetLums = [58, 50, 62, 46];
+  const targetSats = [Math.max(58, base.s), Math.max(68, base.s), Math.max(62, base.s), Math.max(55, base.s - 8)];
+
+  const blended = defaultRainbow.map((rawHex, idx) => {
+    const raw = hexToHsl(rawHex);
+    const targetHue = base.h + targetOffsets[idx];
+    const h = raw.h + shortestHueDelta(raw.h, targetHue) * strength;
+    const s = raw.s + (targetSats[idx] - raw.s) * strength;
+    const l = raw.l + (targetLums[idx] - raw.l) * strength;
+    return hslToHex(h, s, l);
+  });
+
+  const accent = hslToHex(base.h, Math.max(52, base.s), Math.min(54, Math.max(36, base.l)));
+  const accentSoftHue = hslToHex(base.h, Math.max(45, base.s - 10), 50);
+
+  return {
+    c1: blended[0],
+    c2: blended[1],
+    c3: blended[2],
+    c4: blended[3],
+    accent,
+    accentSoft: `color-mix(in srgb, ${accentSoftHue} ${Math.round(12 + strength * 16)}%, transparent)`,
+    borderTint: `color-mix(in srgb, ${accent} ${Math.round(18 + strength * 58)}%, transparent)`,
+    bgTint: `color-mix(in srgb, ${accent} ${Math.round(strength * 14)}%, transparent)`,
+    isFocused: true,
+    isNeutral: false,
+  };
+}
+
+export interface ComposedMix {
+  classNames: string[];
+  cssVars: Record<string, string>;
+  stickerSetIds: string[];
+  activeBlocks: StyleBlock[];
+  hasColorFocus: boolean;
+  focusPalette: ReturnType<typeof computeEffectPalette>;
+}
+
+/**
+ * Führt beliebig viele aktive Bausteine + optionale Grundfarbe konfliktarm zusammen.
+ * Kontrastierende Stile (z. B. Trampolin-Sticker + Liquid Glass + RGB-Flow + Pixel)
+ * bleiben alle gleichzeitig sichtbar.
+ */
+export function composeMixStyles(
+  activeIds: string[],
+  colorFocus: ColorFocusState,
+  lookup: Record<string, StyleBlock> = STYLE_BLOCKS_BY_ID,
+  appearance: AppearanceMode = 'light',
+): ComposedMix {
+  const activeBlocks = activeIds
+    .map((id) => lookup[id])
+    .filter((b): b is StyleBlock => Boolean(b));
+
+  const classSet = new Set<string>([
+    'sm-preview',
+    appearance === 'dark' ? 'sm-appearance-dark' : 'sm-appearance-light',
+  ]);
+  const cssVars: Record<string, string> = {};
+  const stickerSetIds: string[] = [];
+
+  for (const block of activeBlocks) {
+    if (block.effectClasses) {
+      for (const cls of block.effectClasses) {
+        classSet.add(cls);
+      }
+    }
+    if (block.cssVars) {
+      Object.assign(cssVars, block.cssVars);
+    }
+    if (block.stickerSetId && !stickerSetIds.includes(block.stickerSetId)) {
+      stickerSetIds.push(block.stickerSetId);
+    }
+  }
+
+  const focusPalette = computeEffectPalette(colorFocus);
+  cssVars['--fx-c1'] = focusPalette.c1;
+  cssVars['--fx-c2'] = focusPalette.c2;
+  cssVars['--fx-c3'] = focusPalette.c3;
+  cssVars['--fx-c4'] = focusPalette.c4;
+
+  if (focusPalette.isFocused) {
+    classSet.add('sm-has-color-focus');
+    cssVars['--sm-focus-color'] = colorFocus.hex;
+    cssVars['--sm-focus-strength'] = `${Math.max(0, Math.min(100, colorFocus.strength))}%`;
+    cssVars['--sm-focus-accent'] = focusPalette.accent;
+    cssVars['--sm-focus-accent-soft'] = focusPalette.accentSoft;
+    cssVars['--sm-focus-border'] = focusPalette.borderTint;
+    cssVars['--sm-focus-bg-tint'] = focusPalette.bgTint;
+    if (focusPalette.isNeutral) {
+      classSet.add('sm-focus-neutral');
+    }
+  }
+
+  return {
+    classNames: Array.from(classSet),
+    cssVars,
+    stickerSetIds,
+    activeBlocks,
+    hasColorFocus: focusPalette.isFocused,
+    focusPalette,
+  };
+}
+
+export interface FilterOptions {
+  categoryId?: StyleCategoryId | 'all';
+  search?: string;
+  mood?: MoodTag | null;
+  onlyActive?: boolean;
+  activeIds?: string[];
+}
+
+/**
+ * Filtert den Baustein-Katalog nach Kategorie, Suchbegriff, Stimmung und „Nur aktive".
+ */
+export function filterBlocks(blocks: StyleBlock[], options: FilterOptions): StyleBlock[] {
+  const query = (options.search ?? '').trim().toLowerCase();
+  const activeSet = new Set(options.activeIds ?? []);
+
+  return blocks.filter((block) => {
+    if (options.onlyActive && !activeSet.has(block.id)) return false;
+    if (!options.onlyActive && options.categoryId && options.categoryId !== 'all' && !query && !options.mood) {
+      if (block.categoryId !== options.categoryId) return false;
+    }
+    if (options.mood && !block.moods.includes(options.mood)) return false;
+    if (query) {
+      const haystack = [block.name, block.description, ...block.tags].join(' ').toLowerCase();
+      if (!haystack.includes(query)) return false;
+    }
+    return true;
+  });
+}
+
+function pickRandom<T>(items: T[], rng: () => number): T | undefined {
+  if (items.length === 0) return undefined;
+  const idx = Math.floor(rng() * items.length);
+  return items[Math.min(idx, items.length - 1)];
+}
+
+/**
+ * Generiert einen zufälligen Mix:
+ * - 'onePerCategory': Genau 1 zufälliger Baustein aus jeder der 6 Hauptkategorien
+ * - 'wild': Wilde, überraschende Kombination aus 4–7 Bausteinen quer durch alle Ebenen
+ * - 'balanced': Harmonische Kombination (Muster/Sticker + Oberfläche + Stil + Farbe + Form + Schrift + Bewegung)
+ */
+export function generateRandomMix(
+  blocks: StyleBlock[],
+  mode: 'wild' | 'balanced' | 'onePerCategory',
+  rng: () => number = Math.random,
+): string[] {
+  if (mode === 'onePerCategory') {
+    const picked: string[] = [];
+    for (const cat of STYLE_CATEGORIES) {
+      const pool = blocks.filter((b) => b.categoryId === cat.id);
+      const choice = pickRandom(pool, rng);
+      if (choice) picked.push(choice.id);
+    }
+    return picked;
+  }
+
+  if (mode === 'wild') {
+    const targetCount = 4 + Math.floor(rng() * 4); // 4 bis 7
+    const shuffled = [...blocks].sort(() => rng() - 0.5);
+    const chosen: string[] = [];
+    const seenIds = new Set<string>();
+    // Sorge dafür, dass oft ein Sticker oder Licht-Effekt dabei ist
+    const funPool = blocks.filter((b) => b.featured || b.layer === 'sticker' || b.layer === 'light');
+    const first = pickRandom(funPool, rng);
+    if (first) {
+      chosen.push(first.id);
+      seenIds.add(first.id);
+    }
+    for (const b of shuffled) {
+      if (chosen.length >= targetCount) break;
+      if (!seenIds.has(b.id)) {
+        chosen.push(b.id);
+        seenIds.add(b.id);
+      }
+    }
+    return chosen;
+  }
+
+  // 'balanced'
+  const byLayer = (layer: StyleBlock['layer']) => blocks.filter((b) => b.layer === layer);
+  const picked: string[] = [];
+  const maybeAdd = (arr: StyleBlock[], chance = 1) => {
+    if (rng() <= chance) {
+      const item = pickRandom(arr, rng);
+      if (item && !picked.includes(item.id)) picked.push(item.id);
+    }
+  };
+  maybeAdd(byLayer('sticker'), 0.65);
+  maybeAdd(byLayer('pattern'), 0.6);
+  maybeAdd(byLayer('light'), 0.55);
+  maybeAdd(byLayer('surface'), 0.7);
+  maybeAdd(byLayer('era'), 0.85);
+  maybeAdd(byLayer('theme'), 0.8);
+  maybeAdd(byLayer('radius'), 0.85);
+  maybeAdd(byLayer('border'), 0.5);
+  maybeAdd(byLayer('font'), 0.75);
+  maybeAdd(byLayer('motion'), 0.65);
+  return picked;
+}
+
+/**
+ * Erstellt eine menschlich lesbare Beschreibung (Rezept) für den Export.
+ */
+export function buildRecipeText(
+  activeIds: string[],
+  colorFocus: ColorFocusState,
+  lookup: Record<string, StyleBlock> = STYLE_BLOCKS_BY_ID,
+  appearance: AppearanceMode = 'light',
+): string {
+  const blocks = activeIds.map((id) => lookup[id]).filter((b): b is StyleBlock => Boolean(b));
+  const lines: string[] = ['StilMixer – Mein Design-Rezept', '=============================='];
+
+  lines.push(`Darstellung: ${appearance === 'dark' ? 'Dunkel (Dark Mode)' : 'Hell (Light Mode)'}`);
+
+  if (colorFocus.enabled) {
+    lines.push(`Grundfarbe: ${colorFocus.name} (${colorFocus.hex}) · Fokus-Stärke: ${colorFocus.strength} %`);
+  } else {
+    lines.push('Grundfarbe: Aus (freies Farbspektrum / voller Regenbogen)');
+  }
+
+  lines.push(`Aktive Bausteine (${blocks.length}):`);
+  if (blocks.length === 0) {
+    lines.push('– Basis-Ansicht (noch keine Bausteine aktiviert)');
+  } else {
+    for (const cat of STYLE_CATEGORIES) {
+      const catBlocks = blocks.filter((b) => b.categoryId === cat.id);
+      if (catBlocks.length > 0) {
+        lines.push(`• ${cat.shortLabel}: ${catBlocks.map((b) => b.name).join(', ')}`);
+      }
+    }
+  }
+
+  return lines.join('\n');
+}
+
+/**
+ * Generiert den wichtigsten kopierbaren CSS-Auszug für den aktuellen Mix.
+ */
+export function buildRecipeCss(
+  activeIds: string[],
+  colorFocus: ColorFocusState,
+  lookup: Record<string, StyleBlock> = STYLE_BLOCKS_BY_ID,
+  appearance: AppearanceMode = 'light',
+): string {
+  const composed = composeMixStyles(activeIds, colorFocus, lookup, appearance);
+  const varsLines = Object.entries(composed.cssVars).map(([k, v]) => `  ${k}: ${v};`);
+  const classSummary = composed.classNames.filter((c) => c !== 'sm-preview').join(' ');
+
+  return [
+    `/* Aktive StilMixer-Klassen: ${classSummary || 'basis'} */`,
+    ':root {',
+    ...varsLines,
+    '}',
+  ].join('\n');
+}
+
+const STICKER_KIND_LABELS: Record<StickerIconSpec['kind'], string> = {
+  'trampoline-jump': 'Trampolinspringer im Salto',
+  'trampoline-bed': 'Trampolin-Sprungtuch',
+  'gym-ribbon': 'Gymnastikband',
+  'gym-rings': 'Turnringe',
+  football: 'Fußball',
+  basketball: 'Basketball',
+  'swim-goggles': 'Schwimmbrille',
+  'swim-wave': 'Wasserwelle',
+  'track-shoe': 'Laufschuh',
+  stopwatch: 'Stoppuhr',
+  skateboard: 'Skateboard',
+  bicycle: 'Fahrrad',
+  'climbing-hold': 'Klettergriff',
+  carabiner: 'Karabiner',
+  'martial-belt': 'Kampfsport-Gürtel',
+  'chess-knight': 'Schach-Springer',
+  'chess-king': 'Schach-König',
+  gamepad: 'Gamepad-Controller',
+  'pixel-heart': 'Pixel-Herz',
+  headphones: 'Kopfhörer',
+  'music-note': 'Musiknote',
+  paintbrush: 'Pinsel',
+  palette: 'Farbpalette',
+  book: 'Buch',
+  bookmark: 'Lesezeichen',
+  camera: 'Kamera',
+  aperture: 'Kamera-Blende',
+  'chef-hat': 'Kochmütze',
+  whisk: 'Schneebesen',
+  compass: 'Kompass',
+  'paper-plane': 'Papierflieger',
+  flask: 'Labor-Kolben',
+  atom: 'Atom-Symbol',
+  rocket: 'Rakete',
+  planet: 'Planet',
+  cat: 'Katze',
+  paw: 'Pfotenabdruck',
+  'dog-bone': 'Knochen',
+  'dog-face': 'Hundegesicht',
+  butterfly: 'Schmetterling',
+  dino: 'Dinosaurier',
+  footprint: 'Dino-Fußabdruck',
+  monstera: 'Monstera-Blatt',
+  flower: 'Blume',
+  'code-brackets': 'Code-Klammern',
+  microchip: 'Mikrochip',
+  'star-burst': 'Stern-Funkeln',
+  'spring-coil': 'Sprungfeder',
+};
+
+const BORDER_STYLE_LABELS: Record<string, string> = {
+  solid: 'durchgezogen',
+  dashed: 'gestrichelt',
+  dotted: 'gepunktet',
+  double: 'doppelt',
+};
+
+const LAYER_ROLE_LABELS: Record<NonNullable<StyleBlock['layer']>, string> = {
+  pattern: 'Seitenhintergrund-Muster',
+  sticker: 'Dekorative Hintergrund-Sticker',
+  light: 'Licht- und Farbeffekt',
+  surface: 'Material & Oberfläche von Karten, Boxen und Navigation',
+  era: 'Gesamt-Stilrichtung & Gestaltungssprache',
+  theme: 'Stil-Charakter & Farbwirkung',
+  radius: 'Eckenform von Karten, Buttons und Feldern',
+  border: 'Rahmen- und Konturengestaltung',
+  shadow: 'Schatten & räumliche Tiefe',
+  tilt: 'Leichte, verspielte Karten-Neigung',
+  font: 'Schriftart & Typografie',
+  case: 'Groß-/Kleinschreibung in Überschriften und Labels',
+  spacing: 'Text- und Element-Abstände',
+  density: 'Seiten-Dichte & Luftigkeit',
+  layout: 'Struktur & Aufbau der Inhalte',
+  motion: 'Animation, Übergänge & Hover-Verhalten',
+  weight: 'Schriftstärke von Überschriften',
+};
+
+function describeEffectDetails(
+  block: StyleBlock,
+  colorFocus: ColorFocusState,
+  focusPalette: ReturnType<typeof computeEffectPalette>,
+  appearance: AppearanceMode,
+): string[] {
+  const notes: string[] = [];
+  const classes = new Set(block.effectClasses ?? []);
+  const isDark = appearance === 'dark';
+  const focusNote = colorFocus.enabled
+    ? `in abgestimmten ${colorFocus.name}-Nuancen (${focusPalette.c1}, ${focusPalette.c2}, ${focusPalette.c3}, ${focusPalette.c4}) statt als wilder Voll-Regenbogen`
+    : 'im vollen, lebendigen Farbspektrum (Regenbogen-Verlauf)';
+
+  // Licht- & Leuchteffekte
+  if (classes.has('sm-fx-rgb-flow')) {
+    notes.push(`Fließender, sanft animierter Farbverlauf entlang von Rahmen und Akzentkanten – ${focusNote}.`);
+  }
+  if (classes.has('sm-fx-neon-glow')) {
+    notes.push(`Leuchtende Außenkonturen und subtiler Lichtschein rund um aktive Karten, Buttons und Highlights – ${focusNote}.`);
+  }
+  if (classes.has('sm-fx-aurora')) {
+    notes.push(`Weiche, großflächige Polarlicht-Farbschleier im Hintergrund hinter dem Inhalt – ${focusNote}.`);
+  }
+  if (classes.has('sm-fx-biolum')) {
+    notes.push(`Schimmernde, tief leuchtende Lichtpunkte bzw. Glow-Felder (${isDark ? 'auf dunklem Grund besonders kontrastreich' : 'auf hellem Grund dezent lasierend'}) – ${focusNote}.`);
+  }
+  if (classes.has('sm-fx-duotone-glow')) {
+    notes.push(`Zweifarbiges Lichtspiel zwischen zwei gegenüberliegenden Ecken bzw. Rändern – ${focusNote}.`);
+  }
+  if (classes.has('sm-fx-color-pulse')) {
+    notes.push(`Sanftes, langsames Pulsieren von Akzentfarbe und Rand-Leuchten, ohne Hektik oder Flackern.`);
+  }
+  if (classes.has('sm-fx-rim-light')) {
+    notes.push(`Helle, präzise Lichtkante entlang der oberen bzw. seitlichen Kartenränder für plastische Tiefe.`);
+  }
+  if (classes.has('sm-fx-laser-grid')) {
+    notes.push(`Feines, leuchtendes Rasterlinien-Gitter im Hintergrund (${colorFocus.enabled ? `in ${colorFocus.name}-Tönen` : 'in kühlem Cyan/Neon'}).`);
+  }
+  if (classes.has('sm-fx-scanlines')) {
+    notes.push('Sehr feine, halbtransparente horizontale Bildschirm-Linien (dezent, damit Text mühelos lesbar bleibt).');
+  }
+  if (classes.has('sm-fx-spotlight')) {
+    notes.push(`Weicher Lichtkegel im oberen/mittleren Bereich, der den Blick auf den Haupttitel lenkt${colorFocus.enabled ? ` (sanft in ${colorFocus.name} eingefärbt)` : ''}.`);
+  }
+
+  // Glas- & Oberflächen-Effekte
+  if (classes.has('sm-surf-liquid-glass')) {
+    notes.push(
+      `Stark durchscheinende „Liquid Glass“-Karten und -Navigationsleisten mit kräftiger Hintergrund-Unschärfe (Backdrop-Blur), weichen Glanzkanten und plastischer Lichtbrechung; ${
+        isDark
+          ? 'im Dunkelmodus mit ausreichend dunkler Tönung, damit weiße Schrift vor Stickern und Mustern perfekt lesbar bleibt.'
+          : 'im Hellmodus mit klarer, milchig-heller Tönung und guter Textlesbarkeit.'
+      }${colorFocus.enabled ? ` Glanz und Kante nehmen dezent ${colorFocus.name} auf.` : ''}`,
+    );
+  }
+  if (classes.has('sm-surf-frosted-glass')) {
+    notes.push(
+      `Mattes Milchglas (Backdrop-Blur) für Karten und Leisten mit feiner Außenkante; ${
+        isDark ? 'dunkel abgetönt für hohen Kontrast' : 'hell und luftig mit klarem Kontrast'
+      }.`,
+    );
+  }
+  if (classes.has('sm-surf-hologram')) {
+    notes.push(`Schillernder Perlmutt-/Hologramm-Schimmer auf Oberflächen und Kartenrändern – ${focusNote}.`);
+  }
+  if (classes.has('sm-surf-chrome')) {
+    notes.push('Glänzende Metall-/Chrom-Verläufe mit scharfen Lichtreflexen auf Rändern und Flächen.');
+  }
+  if (classes.has('sm-surf-neumorph')) {
+    notes.push(`Weich geprägte Soft-UI-Optik: Karten scheinen durch abgestimmte helle und dunkle Schatten sanft aus der ${isDark ? 'dunklen' : 'hellen'} Grundfläche hervorzutreten.`);
+  }
+  if (classes.has('sm-surf-ice-crystal')) {
+    notes.push(`Kühle, kristallin-klare Glasoptik mit hellen Reflexkanten${colorFocus.enabled ? ` und leichtem ${colorFocus.name}-Stich` : ''}.`);
+  }
+  if (classes.has('sm-surf-soap-bubble')) {
+    notes.push(`Zarte, irisierende Seifenblasen-Schimmer auf Kartenkanten – ${focusNote}.`);
+  }
+  if (classes.has('sm-surf-velvet')) {
+    notes.push(`Weiche, matte Samt-Anmutung mit gedämpften Kontrasten und sanfter Tiefenwirkung${colorFocus.enabled ? ` in ${colorFocus.name}-Tönung` : ''}.`);
+  }
+  if (classes.has('sm-surf-paper-cutout')) {
+    notes.push('Geschichtete Papier-Optik mit klaren Schnittkanten und leicht abgesetzten Schlagschatten.');
+  }
+  if (classes.has('sm-surf-brushed-alu')) {
+    notes.push('Dezent gebürstete Metallstruktur mit ruhigem, technischem Glanz.');
+  }
+  if (classes.has('sm-surf-ceramic')) {
+    notes.push('Glatte, ruhig glänzende Keramik-Oberflächen mit weichen Schatten.');
+  }
+  if (classes.has('sm-surf-matte-rubber')) {
+    notes.push('Ruhige, reflexfreie Matte-Optik mit klarer Haptik und satten Flächen.');
+  }
+  if (classes.has('sm-surf-specular')) {
+    notes.push('Auffälliger Diagonal-Lichtglanz bzw. Spiegel-Highlight über Karten und Buttons.');
+  }
+
+  return notes;
+}
+
+function describeCssVarsReadable(cssVars?: Record<string, string>): string[] {
+  if (!cssVars) return [];
+  const hints: string[] = [];
+  if (cssVars['--sm-font-display']) {
+    hints.push(`Überschriften-Schrift: ${cssVars['--sm-font-display'].replace(/"/g, '')}`);
+  }
+  if (cssVars['--sm-font-body']) {
+    hints.push(`Fließtext-Schrift: ${cssVars['--sm-font-body'].replace(/"/g, '')}`);
+  }
+  if (cssVars['--sm-radius']) {
+    hints.push(`Karten-Eckenradius: ${cssVars['--sm-radius']}`);
+  }
+  if (cssVars['--sm-btn-radius']) {
+    hints.push(`Button-Eckenradius: ${cssVars['--sm-btn-radius']}`);
+  }
+  if (cssVars['--sm-border-width']) {
+    const styleLabel = cssVars['--sm-border-style']
+      ? BORDER_STYLE_LABELS[cssVars['--sm-border-style']] ?? cssVars['--sm-border-style']
+      : '';
+    hints.push(`Rahmen: ${cssVars['--sm-border-width']}${styleLabel ? ` ${styleLabel}` : ''}`);
+  } else if (cssVars['--sm-border-style']) {
+    const styleLabel = BORDER_STYLE_LABELS[cssVars['--sm-border-style']] ?? cssVars['--sm-border-style'];
+    hints.push(`Rahmenart: ${styleLabel}`);
+  }
+  return hints;
+}
+
+function describeBlockColorInteraction(
+  block: StyleBlock,
+  colorFocus: ColorFocusState,
+  focusPalette: ReturnType<typeof computeEffectPalette>,
+): string | null {
+  if (!colorFocus.enabled) return null;
+  const strength = Math.max(0, Math.min(100, colorFocus.strength));
+  const cls = block.effectClasses ?? [];
+  const alreadyExplainedSpectrum = cls.some((c) =>
+    [
+      'sm-fx-rgb-flow',
+      'sm-fx-neon-glow',
+      'sm-fx-aurora',
+      'sm-fx-biolum',
+      'sm-fx-duotone-glow',
+      'sm-fx-laser-grid',
+      'sm-fx-spotlight',
+      'sm-surf-liquid-glass',
+      'sm-surf-hologram',
+      'sm-surf-ice-crystal',
+      'sm-surf-soap-bubble',
+      'sm-surf-velvet',
+    ].includes(c),
+  );
+  if (alreadyExplainedSpectrum) return null;
+
+  if (block.layer === 'pattern') {
+    return `Das Muster dezent im Ton ${colorFocus.name} (${focusPalette.accent}, Stärke ${strength} %) einfärben.`;
+  }
+  if (block.layer === 'border') {
+    return `Rahmen und Akzentlinien auf ${colorFocus.name} (${focusPalette.accent}) abstimmen.`;
+  }
+  if (block.layer === 'light') {
+    return `Licht- und Akzentfarbe an ${colorFocus.name} (${focusPalette.c1} bis ${focusPalette.c4}) ausrichten.`;
+  }
+  if (block.layer === 'theme' || block.layer === 'era') {
+    return `Diesen Stil so interpretieren, dass ${colorFocus.name} (${colorFocus.hex}) die Leit- und Akzentfarbe bildet.`;
+  }
+  return null;
+}
+
+export interface AiDesignPromptInput {
+  activeIds: string[];
+  colorFocus: ColorFocusState;
+  appearance: AppearanceMode;
+  mode: ExperienceMode;
+  templateId?: DemoTemplateId;
+  includePreviewImage?: boolean;
+  includeBriefImage?: boolean;
+  referenceImages?: Pick<ReferenceImage, 'name'>[];
+  lookup?: Record<string, StyleBlock>;
+}
+
+/**
+ * Erzeugt einen vollständig selbsterklärenden, kopierbaren KI-Design-Prompt auf Deutsch.
+ * Setzt keinerlei Vorwissen über StyleMixer/StilMixer oder interne Kategorienamen voraus,
+ * übersetzt jeden aktiven Baustein (inkl. Sticker-Motiven, Effekten und CSS-Hinweisen)
+ * in konkrete visuelle Anweisungen, lenkt RGB-/Glow-Effekte sauber auf die Grundfarbe
+ * und schützt bestehende Bilder und Stil-Vorgaben verbindlich.
+ */
+export function buildAiDesignPrompt(input: AiDesignPromptInput): string {
+  const lookup = input.lookup ?? STYLE_BLOCKS_BY_ID;
+  const blocks = input.activeIds
+    .map((id) => lookup[id])
+    .filter((b): b is StyleBlock => Boolean(b));
+
+  const templateLabel = input.templateId
+    ? DEMO_TEMPLATES[input.templateId]?.label ?? input.templateId
+    : undefined;
+  const focusPalette = computeEffectPalette(input.colorFocus);
+  const isDark = input.appearance === 'dark';
+
+  const lines: string[] = [
+    'Bitte gestalte bzw. aktualisiere meine Webseite nach der folgenden, vollständig beschriebenen Design-Vorgabe.',
+    'Du brauchst kein Vorwissen über das Werkzeug, mit dem diese Auswahl zusammengestellt wurde – alle gewünschten Stile, Effekte und Farbregeln stehen direkt hier im Text' +
+      (input.includePreviewImage ? ' und im beigefügten Beispielbild („design-beispiel-vorschau.png“).' : '.'),
+    '',
+    '1. Rahmenbedingungen & Darstellung',
+    input.mode === 'simple'
+      ? '- Detailgrad: Einfach (klare, reduzierte Umsetzung mit Fokus auf die unten genannten Kern-Merkmale – ruhig, aufgeräumt und nicht überladen).'
+      : '- Detailgrad: Erweitert (vollständige, detailreiche Umsetzung aller unten aufgeführten Stile, Effekte, Sticker und Feinabstimmungen).',
+    `- Helligkeit / Modus: ${
+      isDark
+        ? 'Dunkel (Dark Mode) – dunkle Grundflächen mit heller, sehr gut lesbarer Schrift und sauberem Kontrast auf allen Karten, Buttons und Eingabefeldern.'
+        : 'Hell (Light Mode) – helle, freundliche Grundflächen mit dunkler, sehr gut lesbarer Schrift und sauberem Kontrast auf allen Karten, Buttons und Eingabefeldern.'
+    }`,
+  ];
+
+  if (templateLabel) {
+    lines.push(`- Orientierung für Seitenaufbau / Charakter: ${templateLabel} (nur als Stimmungs-Orientierung – meine eigenen Seiteninhalte bleiben erhalten).`);
+  }
+
+  lines.push('');
+  lines.push('2. Grundfarbe & Steuerung von mehrfarbigen Effekten');
+  if (input.colorFocus.enabled) {
+    const strength = Math.max(0, Math.min(100, input.colorFocus.strength));
+    lines.push(`- Aktive Grundfarbe: ${input.colorFocus.name} (${input.colorFocus.hex})`);
+    lines.push(`- Fokus-Stärke: ${strength} % (bestimmt, wie deutlich ${input.colorFocus.name} Akzente, Buttons, Ränder, Hintergründe und Leuchteffekte prägt).`);
+    if (focusPalette.isNeutral) {
+      lines.push(
+        `- Wirkung auf mehrfarbige Effekte: Effekte wie RGB-Flow, Neon-Glow, Aurora oder Hologramm werden bei dieser neutralen Grundfarbe entsättigt und in edlen Silber-, Grau- und Graphit-Nuancen (${focusPalette.c1}, ${focusPalette.c2}, ${focusPalette.c3}, ${focusPalette.c4}) gehalten statt bunt.`,
+      );
+    } else {
+      lines.push(
+        `- WICHTIG für mehrfarbige Effekte: Zeige RGB-Flow, Neon-Glow, Aurora, Hologramm und ähnliche Verläufe NICHT als wilden Voll-Regenbogen, sondern lenke sie spürbar in Richtung ${input.colorFocus.name}. Nutze dafür das abgestimmte Farbspektrum: ${focusPalette.c1}, ${focusPalette.c2}, ${focusPalette.c3}, ${focusPalette.c4}.`,
+      );
+    }
+  } else {
+    lines.push('- Aktive Grundfarbe: Keine (aus) – die Farben dürfen sich frei entfalten.');
+    lines.push('- Wirkung auf mehrfarbige Effekte: RGB-Flow, Neon-Glow, Aurora, Hologramm und ähnliche Effekte dürfen ihr volles, lebendiges Farbspektrum (Regenbogen-Wirkung) zeigen, solange Texte klar lesbar bleiben.');
+  }
+
+  lines.push('');
+  lines.push(`3. Gewünschte Design-Bausteine im Detail (${blocks.length} aktiv)`);
+  if (blocks.length === 0) {
+    lines.push(
+      `- Aktuell sind keine speziellen Effekt-Bausteine aktiviert. Setze ein klares, modernes Grunddesign im gewählten ${
+        isDark ? 'Dunkelmodus' : 'Hellmodus'
+      } mit guter Lesbarkeit und ausgewogenen Abständen um.`,
+    );
+  } else {
+    const appendBlockLines = (block: StyleBlock) => {
+      const roleLabel = block.layer ? LAYER_ROLE_LABELS[block.layer] : 'Visuelles Gestaltungselement';
+      lines.push(`  • ${block.name}`);
+      lines.push(`    – Beschreibung: ${block.description}`);
+      lines.push(`    – Bereich / Wirkung: ${roleLabel}.`);
+
+      if (block.stickerSetId && STICKER_SETS[block.stickerSetId]) {
+        const stickerSet = STICKER_SETS[block.stickerSetId];
+        const motifs = stickerSet.items
+          .map((item) => STICKER_KIND_LABELS[item.kind] ?? item.kind)
+          .join(', ');
+        lines.push(
+          `    – Sticker-Motive & Platzierung: Frei verstreute, leicht gedrehte Die-Cut-Sticker (${motifs}) mit weißem Außenrand und weichem Schatten. Locker in Randbereichen und hinter bzw. seitlich an Karten platzieren, sodass Überschriften und Fließtext niemals verdeckt werden.`,
+        );
+      }
+
+      const effectDetails = describeEffectDetails(block, input.colorFocus, focusPalette, input.appearance);
+      for (const note of effectDetails) {
+        lines.push(`    – Umsetzungshinweis: ${note}`);
+      }
+
+      const colorNote = describeBlockColorInteraction(block, input.colorFocus, focusPalette);
+      if (colorNote) {
+        lines.push(`    – Zusammenspiel mit Grundfarbe: ${colorNote}`);
+      }
+
+      const cssHints = describeCssVarsReadable(block.cssVars);
+      if (cssHints.length > 0) {
+        lines.push(`    – Konkrete Richtwerte: ${cssHints.join(' · ')}`);
+      }
+    };
+
+    for (const cat of STYLE_CATEGORIES) {
+      const catBlocks = blocks.filter((b) => b.categoryId === cat.id);
+      if (catBlocks.length === 0) continue;
+      lines.push(`▸ ${cat.label} (${cat.description})`);
+      for (const sub of cat.subgroups) {
+        const subBlocks = catBlocks.filter((b) => b.subgroupId === sub.id);
+        if (subBlocks.length === 0) continue;
+        lines.push(`  Gruppe „${sub.label}“:`);
+        for (const block of subBlocks) {
+          appendBlockLines(block);
+        }
+      }
+      const knownSubs = new Set(cat.subgroups.map((s) => s.id));
+      const extraBlocks = catBlocks.filter((b) => !knownSubs.has(b.subgroupId));
+      for (const block of extraBlocks) {
+        appendBlockLines(block);
+      }
+    }
+  }
+
+  const refImages = input.referenceImages ?? [];
+  const attachedFiles: string[] = [];
+  if (input.includePreviewImage) {
+    attachedFiles.push(
+      'design-beispiel-vorschau.png – Visuelle Hauptreferenz (zeigt das gewünschte Zusammenspiel von Farben, Glas-/Licht-Effekten, Stickern, Rahmen und Kontrast).',
+    );
+  }
+  if (input.includeBriefImage) {
+    attachedFiles.push(
+      'design-steckbrief.png – Kompakte Übersichtskarte mit Grundfarbe, Farbspektrum und allen aktiven Design-Elementen.',
+    );
+  }
+  for (const img of refImages) {
+    attachedFiles.push(
+      `${img.name} – Bereits vorhandenes eigenes Referenzbild / Asset (erhalten und in Stil/Farbgebung berücksichtigen).`,
+    );
+  }
+
+  lines.push('');
+  lines.push('4. Beigefügte Beispielbilder & visuelle Referenzen');
+  if (attachedFiles.length > 0) {
+    lines.push('Diese Bilder sind als visuelle Referenz beigefügt (bitte aktiv mit auswerten):');
+    for (const entry of attachedFiles) {
+      lines.push(`- ${entry}`);
+    }
+    lines.push(
+      'Orientiere dich bei Farbwirkung, Transparenz/Glas, Glow-Stärke, Kontrast und Platzierung von Stickern/Mustern eng an den beigefügten Bildern.',
+    );
+  } else {
+    lines.push(
+      '- Aktuell ist kein separates Beispielbild beigefügt. Setze den Stil präzise anhand der obigen Beschreibungen und Farbwerte um.',
+    );
+  }
+
+  lines.push('');
+  lines.push('5. Verbindlicher Schutz bestehender Inhalte & Bilder (Strikt einhalten!)');
+  lines.push(
+    '- Behalte ALLE bereits vorhandenen Bilder, Fotos, Logos, Referenz-Assets und bisherigen Stil-Vorgaben der Ziel-Webseite unbedingt bei.',
+  );
+  lines.push(
+    '- Lösche, überschreibe oder ersetze KEINE bestehenden Bilder durch Platzhalter, Emojis oder generische Grafiken.',
+  );
+  lines.push(
+    '- Sorge überall für saubere Lesbarkeit und starken Kontrast (besonders bei Glas-, Glow-, RGB- und Sticker-Kombinationen), ohne bestehende Inhalte zu verdecken oder zu verlieren.',
+  );
+  lines.push(
+    '- Übertrage nur das gewünschte Design, die Farben und die beschriebenen Effekte auf die bestehende Struktur der Ziel-Webseite.',
+  );
+
+  return lines.join('\n');
+}

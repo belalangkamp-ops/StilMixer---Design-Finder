@@ -1,0 +1,230 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { STYLE_BLOCKS, STYLE_BLOCKS_BY_ID } from '../data/blocks';
+import { SIMPLE_MODE_IDS } from '../data/simpleMode';
+import {
+  applyAppearanceSwitch,
+  buildAiDesignPrompt,
+  buildRecipeCss,
+  buildRecipeText,
+  composeMixStyles,
+  computeEffectPalette,
+  filterBlocks,
+  generateRandomMix,
+  hexToHsl,
+  hslToHex,
+  toggleBlockWithAppearance,
+} from './styleEngine';
+
+test('toggleBlockWithAppearance syncs Hellmodus and Dunkelmodus cleanly without contradictions', () => {
+  const step1 = toggleBlockWithAppearance(['pat-dot-grid', 'fx-rgb-flow'], 'light', 'col-dark');
+  assert.equal(step1.appearance, 'dark');
+  assert.ok(step1.activeIds.includes('col-dark'));
+  assert.ok(step1.activeIds.includes('fx-rgb-flow'));
+
+  const step2 = toggleBlockWithAppearance(step1.activeIds, step1.appearance, 'col-light');
+  assert.equal(step2.appearance, 'light');
+  assert.ok(step2.activeIds.includes('col-light'));
+  assert.ok(!step2.activeIds.includes('col-dark'));
+  assert.ok(step2.activeIds.includes('fx-rgb-flow'));
+});
+
+test('applyAppearanceSwitch clears conflicting polarity blocks while preserving the rest of the mix', () => {
+  const switchedToLight = applyAppearanceSwitch(
+    ['sticker-trampoline', 'surf-liquid-glass', 'fx-rgb-flow', 'col-dark'],
+    'light',
+  );
+  assert.deepEqual(switchedToLight, ['sticker-trampoline', 'surf-liquid-glass', 'fx-rgb-flow']);
+
+  const switchedToDark = applyAppearanceSwitch(
+    ['sticker-trampoline', 'surf-liquid-glass', 'col-light'],
+    'dark',
+  );
+  assert.deepEqual(switchedToDark, ['sticker-trampoline', 'surf-liquid-glass']);
+});
+
+test('simple mode curates 20-30 valid unique block IDs from the main catalog', () => {
+  assert.ok(SIMPLE_MODE_IDS.length >= 20 && SIMPLE_MODE_IDS.length <= 30);
+  assert.equal(new Set(SIMPLE_MODE_IDS).size, SIMPLE_MODE_IDS.length);
+  for (const id of SIMPLE_MODE_IDS) {
+    assert.ok(STYLE_BLOCKS_BY_ID[id], `Simple mode block ${id} missing from STYLE_BLOCKS`);
+  }
+});
+
+test('catalog ships with at least 140 distinct style blocks', () => {
+  assert.ok(STYLE_BLOCKS.length >= 140, `Expected >= 140 blocks, got ${STYLE_BLOCKS.length}`);
+  const uniqueIds = new Set(STYLE_BLOCKS.map((b) => b.id));
+  assert.equal(uniqueIds.size, STYLE_BLOCKS.length, 'Block IDs must be unique');
+});
+
+test('hexToHsl and hslToHex convert pure colors consistently', () => {
+  const green = hexToHsl('#16a34a');
+  assert.ok(green.h > 130 && green.h < 155, `Expected green hue, got ${green.h}`);
+  assert.equal(hslToHex(0, 100, 50), '#ff0000');
+  assert.equal(hslToHex(120, 100, 50), '#00ff00');
+});
+
+test('computeEffectPalette keeps full rainbow when color focus is disabled', () => {
+  const palette = computeEffectPalette({
+    enabled: false,
+    hex: '#16A34A',
+    name: 'Grün',
+    strength: 80,
+  });
+  assert.equal(palette.isFocused, false);
+  const hue1 = hexToHsl(palette.c1).h;
+  const hue4 = hexToHsl(palette.c4).h;
+  assert.notEqual(hue1, hue4);
+});
+
+test('computeEffectPalette shifts RGB spectrum toward green when green focus is strong', () => {
+  const palette = computeEffectPalette({
+    enabled: true,
+    hex: '#16A34A',
+    name: 'Grün',
+    strength: 100,
+  });
+  assert.equal(palette.isFocused, true);
+  for (const hex of [palette.c1, palette.c2, palette.c3, palette.c4]) {
+    const { h } = hexToHsl(hex);
+    assert.ok(h >= 95 && h <= 200, `Expected green/cyan/lime nuance for ${hex}, got hue ${h}`);
+  }
+});
+
+test('composeMixStyles layers contrasting blocks together without dropping any', () => {
+  const composed = composeMixStyles(
+    ['sticker-trampoline', 'surf-liquid-glass', 'fx-rgb-flow', 'typ-pixel'],
+    { enabled: true, hex: '#16A34A', name: 'Grün', strength: 75 },
+    STYLE_BLOCKS_BY_ID,
+  );
+  assert.deepEqual(composed.stickerSetIds, ['trampoline']);
+  assert.ok(composed.classNames.includes('sm-surf-liquid-glass'));
+  assert.ok(composed.classNames.includes('sm-fx-rgb-flow'));
+  assert.ok(composed.classNames.includes('sm-typ-pixel'));
+  assert.ok(composed.classNames.includes('sm-has-color-focus'));
+  assert.equal(composed.cssVars['--sm-font-display'], '"Silkscreen", monospace');
+});
+
+test('filterBlocks supports search, mood, and onlyActive filters', () => {
+  const trampolineHits = filterBlocks(STYLE_BLOCKS, { search: 'trampolin' });
+  assert.ok(trampolineHits.some((b) => b.id === 'sticker-trampoline'));
+
+  const onlyActiveHits = filterBlocks(STYLE_BLOCKS, {
+    onlyActive: true,
+    activeIds: ['fx-rgb-flow', 'surf-liquid-glass'],
+  });
+  assert.equal(onlyActiveHits.length, 2);
+
+  const futuristicHits = filterBlocks(STYLE_BLOCKS, { mood: 'futuristisch' });
+  assert.ok(futuristicHits.length >= 10);
+});
+
+test('generateRandomMix onePerCategory picks exactly 1 block per main category', () => {
+  let seed = 0.25;
+  const rng = () => {
+    seed = (seed * 9301 + 49297) % 233280;
+    return seed / 233280;
+  };
+  const ids = generateRandomMix(STYLE_BLOCKS, 'onePerCategory', rng);
+  assert.equal(ids.length, 6);
+  const categories = new Set(ids.map((id) => STYLE_BLOCKS_BY_ID[id]?.categoryId));
+  assert.equal(categories.size, 6);
+});
+
+test('buildRecipeText and buildRecipeCss include active blocks and base color info', () => {
+  const text = buildRecipeText(
+    ['sticker-trampoline', 'fx-rgb-flow'],
+    { enabled: true, hex: '#16A34A', name: 'Grün', strength: 80 },
+    STYLE_BLOCKS_BY_ID,
+  );
+  assert.ok(text.includes('Grün'));
+  assert.ok(text.includes('80 %'));
+  assert.ok(text.includes('Trampolinturnen-Sticker'));
+
+  const css = buildRecipeCss(
+    ['fx-rgb-flow'],
+    { enabled: true, hex: '#16A34A', name: 'Grün', strength: 80 },
+    STYLE_BLOCKS_BY_ID,
+  );
+  assert.ok(css.includes('--fx-c1:'));
+  assert.ok(css.includes('sm-fx-rgb-flow'));
+});
+
+test('buildAiDesignPrompt is self-contained with block descriptions, sticker motifs, CSS hints, Pink RGB steering, and protection rules', () => {
+  const prompt = buildAiDesignPrompt({
+    activeIds: ['sticker-trampoline', 'surf-liquid-glass', 'fx-rgb-flow', 'typ-pixel'],
+    colorFocus: { enabled: true, hex: '#DB2777', name: 'Pink', strength: 75 },
+    appearance: 'dark',
+    mode: 'advanced',
+    templateId: 'club',
+    includePreviewImage: true,
+    includeBriefImage: true,
+    referenceImages: [{ name: 'turnhalle-foto.jpg' }],
+    lookup: STYLE_BLOCKS_BY_ID,
+  });
+
+  // Komplett selbsterklärend – darf kein Vorwissen über StilMixer/StyleMixer voraussetzen
+  assert.ok(!/stilmixer|stylemixer/i.test(prompt), 'Prompt must not assume knowledge of StilMixer/StyleMixer');
+  assert.ok(prompt.includes('kein Vorwissen'));
+  assert.ok(prompt.includes('Detailgrad: Erweitert'));
+  assert.ok(prompt.includes('Dunkel (Dark Mode)'));
+  assert.ok(prompt.includes('Verein / Sport'));
+
+  // Grundfarbe Pink + klare RGB-Steuerung
+  assert.ok(prompt.includes('Pink (#DB2777)'));
+  assert.ok(prompt.includes('75 %'));
+  assert.ok(prompt.includes('NICHT als wilden Voll-Regenbogen'));
+  assert.ok(prompt.includes('Richtung Pink'));
+
+  // Aktive Bausteine mit Beschreibung, Rolle, Stickermotiven & lesbaren Richtwerten
+  assert.ok(prompt.includes('Trampolinturnen-Sticker'));
+  assert.ok(prompt.includes('Trampolinspringer im Salto'));
+  assert.ok(prompt.includes('Sprungtuch'));
+  assert.ok(prompt.includes('Sprungfeder'));
+  assert.ok(prompt.includes('Liquid Glass'));
+  assert.ok(prompt.includes('Backdrop-Blur'));
+  assert.ok(prompt.includes('RGB-Flow'));
+  assert.ok(prompt.includes('Silkscreen'));
+
+  // Referenzen & verbindlicher Schutz bestehender Inhalte
+  assert.ok(prompt.includes('design-beispiel-vorschau.png'));
+  assert.ok(prompt.includes('design-steckbrief.png'));
+  assert.ok(prompt.includes('turnhalle-foto.jpg'));
+  assert.ok(prompt.includes('ALLE bereits vorhandenen Bilder'));
+  assert.ok(prompt.includes('Lösche, überschreibe oder ersetze KEINE bestehenden Bilder'));
+});
+
+test('buildAiDesignPrompt reflects simple mode, light appearance, and free rainbow spectrum when base color is off', () => {
+  const prompt = buildAiDesignPrompt({
+    activeIds: ['pat-dot-grid'],
+    colorFocus: { enabled: false, hex: '#16A34A', name: 'Grün', strength: 75 },
+    appearance: 'light',
+    mode: 'simple',
+    includePreviewImage: false,
+    includeBriefImage: false,
+    lookup: STYLE_BLOCKS_BY_ID,
+  });
+
+  assert.ok(!/stilmixer|stylemixer/i.test(prompt));
+  assert.ok(prompt.includes('Detailgrad: Einfach'));
+  assert.ok(prompt.includes('Hell (Light Mode)'));
+  assert.ok(prompt.includes('volles, lebendiges Farbspektrum'));
+  assert.ok(prompt.includes('Punktraster (Dot Grid)'));
+  assert.ok(prompt.includes('Seitenhintergrund-Muster'));
+  assert.ok(!prompt.includes('design-beispiel-vorschau.png'));
+  assert.ok(prompt.includes('ALLE bereits vorhandenen Bilder'));
+});
+
+test('buildAiDesignPrompt explains neutral grayscale focus for multicolor effects', () => {
+  const prompt = buildAiDesignPrompt({
+    activeIds: ['fx-rgb-flow'],
+    colorFocus: { enabled: true, hex: '#18181B', name: 'Schwarz/Weiß', strength: 90 },
+    appearance: 'dark',
+    mode: 'advanced',
+    includePreviewImage: true,
+    lookup: STYLE_BLOCKS_BY_ID,
+  });
+
+  assert.ok(prompt.includes('Silber-, Grau- und Graphit-Nuancen'));
+  assert.ok(prompt.includes('design-beispiel-vorschau.png'));
+});
