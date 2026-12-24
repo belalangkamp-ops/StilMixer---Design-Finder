@@ -20,11 +20,11 @@ export const ColorFocusPanel: React.FC<ColorFocusPanelProps> = ({ colorFocus, on
   const gradientBar = `linear-gradient(90deg, ${palette.c1}, ${palette.c2}, ${palette.c3}, ${palette.c4})`;
 
   return (
-    <div className="border-b border-[#F3D1E2] dark:border-[#DB2777]/25 bg-[#FDF7FA] dark:bg-[#120919] px-4 py-3 transition-colors">
+    <div className="border-b border-slate-200/80 dark:border-white/10 bg-white/50 dark:bg-slate-950/35 px-4 py-3 transition-colors">
       <div className="flex items-center justify-between gap-2 mb-2.5">
         <div className="flex items-center gap-1.5 min-w-0">
-          <Palette className="w-4 h-4 text-[#4B5563] dark:text-[#94A3B8] shrink-0" aria-hidden="true" />
-          <span className="text-xs font-semibold text-[#111827] dark:text-[#F1F5F9] whitespace-nowrap">
+          <Palette className="w-4 h-4 text-cyan-600 dark:text-cyan-400 shrink-0" aria-hidden="true" />
+          <span className="text-xs font-semibold text-[#0f172a] dark:text-[#f8fafc] whitespace-nowrap">
             Grundfarbe (optional)
           </span>
         </div>
@@ -32,13 +32,13 @@ export const ColorFocusPanel: React.FC<ColorFocusPanelProps> = ({ colorFocus, on
           <button
             type="button"
             onClick={() => onChange({ ...colorFocus, enabled: false })}
-            className="inline-flex items-center gap-1 text-[11px] font-medium text-[#4B5563] dark:text-[#CBD5E1] hover:text-[#111827] dark:hover:text-[#F1F5F9] whitespace-nowrap cursor-pointer"
+            className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600 dark:text-[#94a3b8] hover:text-[#0f172a] dark:hover:text-[#f8fafc] whitespace-nowrap cursor-pointer"
           >
             <X className="w-3 h-3" aria-hidden="true" />
             Ausschalten
           </button>
         ) : (
-          <span className="text-[11px] text-[#6B7280] dark:text-[#94A3B8] whitespace-nowrap">Aus · freies Spektrum</span>
+          <span className="text-[11px] text-slate-500 dark:text-[#94a3b8] whitespace-nowrap">Aus · freies Spektrum</span>
         )}
       </div>
 
@@ -63,7 +63,7 @@ export const ColorFocusPanel: React.FC<ColorFocusPanelProps> = ({ colorFocus, on
               aria-pressed={isSelected}
               className={`w-6 h-6 rounded-full border transition-transform hover:scale-110 cursor-pointer ${
                 isSelected
-                  ? 'ring-2 ring-offset-2 ring-[#111827] dark:ring-[#F1F5F9] dark:ring-offset-[#0F172A] border-white scale-105'
+                  ? 'ring-2 ring-offset-2 ring-cyan-500 dark:ring-cyan-400 dark:ring-offset-slate-900 border-white scale-105'
                   : 'border-black/15 dark:border-white/25'
               }`}
               style={{
@@ -77,7 +77,7 @@ export const ColorFocusPanel: React.FC<ColorFocusPanelProps> = ({ colorFocus, on
 
         {/* Eigener Farbwähler */}
         <label
-          className="relative w-6 h-6 rounded-full border border-dashed border-[#6B7280] dark:border-[#94A3B8] flex items-center justify-center text-[11px] font-semibold text-[#374151] dark:text-[#F1F5F9] cursor-pointer hover:border-[#111827] dark:hover:border-[#F1F5F9] bg-white dark:bg-[#1E293B] overflow-hidden"
+          className="relative w-6 h-6 rounded-full border border-dashed border-slate-400 dark:border-slate-500 flex items-center justify-center text-[11px] font-semibold text-[#0f172a] dark:text-[#f8fafc] cursor-pointer hover:border-cyan-500 dark:hover:border-cyan-400 bg-white dark:bg-slate-800 overflow-hidden"
           title="Eigene Grundfarbe wählen"
         >
           <span aria-hidden="true">+</span>
@@ -103,7 +103,7 @@ export const ColorFocusPanel: React.FC<ColorFocusPanelProps> = ({ colorFocus, on
         <div className="h-1.5 w-full rounded-full transition-all duration-200" style={{ background: gradientBar }} />
         {colorFocus.enabled && (
           <div className="flex items-center gap-2.5 pt-0.5">
-            <label htmlFor="color-focus-slider" className="text-[11px] font-medium text-[#374151] dark:text-[#CBD5E1] whitespace-nowrap">
+            <label htmlFor="color-focus-slider" className="text-[11px] font-medium text-slate-700 dark:text-[#94a3b8] whitespace-nowrap">
               Fokus {colorFocus.name}
             </label>
             <input
@@ -116,7 +116,7 @@ export const ColorFocusPanel: React.FC<ColorFocusPanelProps> = ({ colorFocus, on
               className="flex-1 h-1.5 cursor-pointer"
               style={{ accentColor: colorFocus.hex }}
             />
-            <span className="text-[11px] font-mono-ui text-[#111827] dark:text-[#F1F5F9] w-9 text-right">
+            <span className="text-[11px] font-mono-ui text-[#0f172a] dark:text-[#f8fafc] w-9 text-right">
               {colorFocus.strength} %
             </span>
           </div>

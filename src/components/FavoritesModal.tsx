@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Columns2, Heart, Trash2, Upload, X } from 'lucide-react';
 import { STYLE_BLOCKS_BY_ID } from '../data/blocks';
 import { AppearanceMode, ColorFocusState, DemoTemplateId, SavedMix } from '../types/style';
@@ -40,6 +40,15 @@ export const FavoritesModal: React.FC<FavoritesModalProps> = ({
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [showCompare, setShowCompare] = useState(false);
 
+  useEffect(() => {
+    if (!open) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   const handleSave = (e: React.FormEvent) => {
@@ -67,19 +76,19 @@ export const FavoritesModal: React.FC<FavoritesModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
       aria-label="Favoriten und Vergleich"
     >
-      <div className="bg-white dark:bg-[#111827] rounded-2xl border border-[#E5E7EB] dark:border-[#1F2937] shadow-2xl w-full max-w-5xl max-h-[88vh] flex flex-col overflow-hidden">
+      <div className="bg-white/90 dark:bg-slate-900/90 backdrop-blur-md rounded-2xl border border-slate-200/80 dark:border-white/15 shadow-[0_24px_60px_rgba(15,23,42,0.18)] dark:shadow-[0_24px_64px_rgba(0,0,0,0.65)] w-full max-w-5xl max-h-[88vh] flex flex-col overflow-hidden">
         {/* Kopfzeile */}
-        <div className="flex items-center justify-between gap-4 px-5 py-4 border-b border-[#E5E7EB] dark:border-[#1F2937]">
+        <div className="flex items-center justify-between gap-4 px-5 py-4 border-b border-slate-200/80 dark:border-white/10">
           <div>
-            <h2 className="font-display-ui font-bold text-lg text-[#111827] dark:text-[#F1F5F9]">
+            <h2 className="font-display-ui font-bold text-lg text-[#0f172a] dark:text-[#f8fafc]">
               {showCompare ? 'Favoriten im Vergleich' : 'Gespeicherte Favoriten'}
             </h2>
-            <p className="text-xs text-[#6B7280] dark:text-[#94A3B8] mt-0.5">
+            <p className="text-xs text-slate-600 dark:text-[#94a3b8] mt-0.5">
               Speichere beliebig viele Mixes lokal im Browser und vergleiche zwei direkt nebeneinander.
             </p>
           </div>
@@ -93,10 +102,10 @@ export const FavoritesModal: React.FC<FavoritesModalProps> = ({
                   }
                   setShowCompare((s) => !s);
                 }}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl border transition-all cursor-pointer whitespace-nowrap ${
                   showCompare
-                    ? 'bg-[#111827] dark:bg-[#F1F5F9] text-white dark:text-[#0F172A] border-[#111827] dark:border-[#F1F5F9]'
-                    : 'bg-white dark:bg-[#1E293B] text-[#111827] dark:text-[#F1F5F9] border-[#D1D5DB] dark:border-[#334155] hover:bg-[#F9FAFB] dark:hover:bg-[#334155]'
+                    ? 'sm-rgb-btn-primary border-transparent'
+                    : 'bg-white/80 dark:bg-slate-800/75 text-[#0f172a] dark:text-[#f8fafc] border-slate-200/80 dark:border-white/15 hover:border-cyan-500/60 dark:hover:border-cyan-400/60'
                 }`}
               >
                 <Columns2 className="w-3.5 h-3.5" aria-hidden="true" />
@@ -107,7 +116,7 @@ export const FavoritesModal: React.FC<FavoritesModalProps> = ({
               type="button"
               onClick={onClose}
               aria-label="Dialog schließen"
-              className="w-8 h-8 rounded-lg flex items-center justify-center text-[#6B7280] dark:text-[#94A3B8] hover:text-[#111827] dark:hover:text-[#F1F5F9] hover:bg-[#F3F4F6] dark:hover:bg-[#1F2937] cursor-pointer"
+              className="w-8 h-8 rounded-xl flex items-center justify-center text-slate-500 dark:text-[#94a3b8] hover:text-[#0f172a] dark:hover:text-[#f8fafc] hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -116,7 +125,7 @@ export const FavoritesModal: React.FC<FavoritesModalProps> = ({
 
         {/* Aktuellen Mix speichern */}
         {!showCompare && (
-          <form onSubmit={handleSave} className="px-5 py-3.5 border-b border-[#E5E7EB] dark:border-[#1F2937] bg-[#FAFAFB] dark:bg-[#0F172A]">
+          <form onSubmit={handleSave} className="px-5 py-3.5 border-b border-slate-200/80 dark:border-white/10 bg-slate-50/75 dark:bg-slate-950/45">
             <div className="flex flex-col sm:flex-row gap-2.5 sm:items-center">
               <div className="flex-1">
                 <label htmlFor="favorite-name-input" className="sr-only">
@@ -131,19 +140,19 @@ export const FavoritesModal: React.FC<FavoritesModalProps> = ({
                     if (errorText) setErrorText('');
                   }}
                   placeholder="z. B. Trampolin-Liquid-Glass oder Clean Dark"
-                  className="w-full h-9 px-3 text-sm rounded-lg border border-[#D1D5DB] dark:border-[#374151] bg-white dark:bg-[#111827] text-[#111827] dark:text-[#F1F5F9] placeholder:text-[#9CA3AF] dark:placeholder:text-[#64748B] focus:border-[#111827] dark:focus:border-[#60A5FA] outline-none"
+                  className="w-full h-9 px-3 text-sm rounded-xl border border-slate-200/90 dark:border-white/15 bg-white dark:bg-slate-900/90 text-[#0f172a] dark:text-[#f8fafc] placeholder:text-slate-400 dark:placeholder:text-[#94a3b8] focus:border-cyan-500 dark:focus:border-cyan-400 outline-none"
                 />
               </div>
               <button
                 type="submit"
-                className="inline-flex items-center justify-center gap-1.5 h-9 px-4 text-xs font-semibold rounded-lg bg-[#111827] dark:bg-[#F1F5F9] text-white dark:text-[#0F172A] hover:bg-[#1F2937] dark:hover:bg-white transition-colors cursor-pointer whitespace-nowrap"
+                className="sm-rgb-btn-primary inline-flex items-center justify-center gap-1.5 h-9 px-4 text-xs font-semibold rounded-xl cursor-pointer whitespace-nowrap"
               >
                 <Heart className="w-3.5 h-3.5" aria-hidden="true" />
                 Aktuellen Mix speichern ({currentActiveIds.length})
               </button>
             </div>
             {errorText && <p className="text-xs text-rose-600 dark:text-rose-400 mt-1.5 font-medium">{errorText}</p>}
-            <p className="text-[11px] text-[#6B7280] dark:text-[#94A3B8] mt-1.5">
+            <p className="text-[11px] text-slate-600 dark:text-[#94a3b8] mt-1.5">
               Darstellung: {currentAppearance === 'dark' ? 'Dunkel' : 'Hell'}
               {currentColorFocus.enabled
                 ? ` · Grundfarbe: ${currentColorFocus.name} (${currentColorFocus.strength} % Fokus)`
@@ -161,8 +170,8 @@ export const FavoritesModal: React.FC<FavoritesModalProps> = ({
                   { mix: leftMix, slot: 0 },
                   { mix: rightMix, slot: 1 },
                 ].map(({ mix, slot }) => (
-                  <div key={slot} className="border border-[#E5E7EB] dark:border-[#1F2937] rounded-xl overflow-hidden bg-[#F9FAFB] dark:bg-[#0F172A] flex flex-col">
-                    <div className="flex items-center justify-between gap-2 px-3 py-2.5 bg-white dark:bg-[#111827] border-b border-[#E5E7EB] dark:border-[#1F2937]">
+                  <div key={slot} className="border border-slate-200/80 dark:border-white/10 rounded-2xl overflow-hidden bg-slate-50/75 dark:bg-slate-950/50 flex flex-col">
+                    <div className="flex items-center justify-between gap-2 px-3 py-2.5 bg-white/80 dark:bg-slate-900/75 border-b border-slate-200/80 dark:border-white/10">
                       <select
                         aria-label={`Vergleich ${slot === 0 ? 'links' : 'rechts'}`}
                         value={mix.id}
@@ -171,10 +180,10 @@ export const FavoritesModal: React.FC<FavoritesModalProps> = ({
                           next[slot] = e.target.value;
                           setCompareIds(next);
                         }}
-                        className="text-xs font-semibold text-[#111827] dark:text-[#F1F5F9] bg-transparent outline-none cursor-pointer"
+                        className="text-xs font-semibold text-[#0f172a] dark:text-[#f8fafc] bg-transparent outline-none cursor-pointer"
                       >
                         {favorites.map((fav) => (
-                          <option key={fav.id} value={fav.id} className="bg-white dark:bg-[#111827] text-[#111827] dark:text-[#F1F5F9]">
+                          <option key={fav.id} value={fav.id} className="bg-white dark:bg-slate-900 text-[#0f172a] dark:text-[#f8fafc]">
                             {fav.name}
                           </option>
                         ))}
@@ -185,7 +194,7 @@ export const FavoritesModal: React.FC<FavoritesModalProps> = ({
                           onLoadFavorite(mix);
                           onClose();
                         }}
-                        className="text-[11px] font-semibold text-[#2563EB] dark:text-[#60A5FA] hover:underline whitespace-nowrap cursor-pointer"
+                        className="text-[11px] font-semibold text-cyan-600 dark:text-cyan-400 hover:underline whitespace-nowrap cursor-pointer"
                       >
                         Übernehmen
                       </button>
@@ -199,19 +208,19 @@ export const FavoritesModal: React.FC<FavoritesModalProps> = ({
                         compact
                       />
                     </div>
-                    <div className="px-3 pb-3 text-[11px] text-[#4B5563] dark:text-[#CBD5E1] space-y-1">
+                    <div className="px-3 pb-3 text-[11px] text-slate-600 dark:text-[#94a3b8] space-y-1">
                       <div>
-                        <span className="font-semibold">Darstellung:</span>{' '}
+                        <span className="font-semibold text-[#0f172a] dark:text-[#f8fafc]">Darstellung:</span>{' '}
                         {mix.appearance === 'dark' ? 'Dunkel' : 'Hell'}
                       </div>
                       <div>
-                        <span className="font-semibold">Grundfarbe:</span>{' '}
+                        <span className="font-semibold text-[#0f172a] dark:text-[#f8fafc]">Grundfarbe:</span>{' '}
                         {mix.colorFocus.enabled
                           ? `${mix.colorFocus.name} (${mix.colorFocus.strength} %)`
                           : 'Aus (freies Spektrum)'}
                       </div>
                       <div>
-                        <span className="font-semibold">Bausteine ({mix.activeIds.length}):</span>{' '}
+                        <span className="font-semibold text-[#0f172a] dark:text-[#f8fafc]">Bausteine ({mix.activeIds.length}):</span>{' '}
                         {mix.activeIds
                           .map((id) => STYLE_BLOCKS_BY_ID[id]?.name)
                           .filter(Boolean)
@@ -224,8 +233,8 @@ export const FavoritesModal: React.FC<FavoritesModalProps> = ({
             </div>
           ) : favorites.length === 0 ? (
             <div className="text-center py-14 px-4">
-              <p className="text-sm font-semibold text-[#111827] dark:text-[#F1F5F9]">Noch keine Favoriten gespeichert</p>
-              <p className="text-xs text-[#6B7280] dark:text-[#94A3B8] mt-1 max-w-sm mx-auto">
+              <p className="text-sm font-semibold text-[#0f172a] dark:text-[#f8fafc]">Noch keine Favoriten gespeichert</p>
+              <p className="text-xs text-slate-600 dark:text-[#94a3b8] mt-1 max-w-sm mx-auto">
                 Gib oben einen Namen ein und speichere deinen ersten Mix – so kannst du später verschiedene Ideen direkt vergleichen.
               </p>
             </div>
@@ -236,8 +245,8 @@ export const FavoritesModal: React.FC<FavoritesModalProps> = ({
                 return (
                   <div
                     key={mix.id}
-                    className={`border rounded-xl overflow-hidden bg-[#FAFAFB] dark:bg-[#0F172A] transition-colors ${
-                      isSelectedForCompare ? 'border-[#2563EB] dark:border-[#60A5FA]' : 'border-[#E5E7EB] dark:border-[#1F2937]'
+                    className={`border rounded-2xl overflow-hidden bg-slate-50/75 dark:bg-slate-950/50 transition-all ${
+                      isSelectedForCompare ? 'sm-cockpit-card-active' : 'border-slate-200/80 dark:border-white/10'
                     }`}
                   >
                     <div className="p-3 pb-0">
@@ -252,8 +261,8 @@ export const FavoritesModal: React.FC<FavoritesModalProps> = ({
                     <div className="p-3.5 flex flex-col gap-2">
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <h3 className="font-semibold text-sm text-[#111827] dark:text-[#F1F5F9] truncate">{mix.name}</h3>
-                          <p className="text-[11px] text-[#6B7280] dark:text-[#94A3B8] mt-0.5">
+                          <h3 className="font-semibold text-sm text-[#0f172a] dark:text-[#f8fafc] truncate">{mix.name}</h3>
+                          <p className="text-[11px] text-slate-600 dark:text-[#94a3b8] mt-0.5">
                             {mix.appearance === 'dark' ? 'Dunkel' : 'Hell'} · {mix.activeIds.length} Bausteine ·{' '}
                             {mix.colorFocus.enabled
                               ? `${mix.colorFocus.name} ${mix.colorFocus.strength} %`
@@ -264,7 +273,7 @@ export const FavoritesModal: React.FC<FavoritesModalProps> = ({
                           type="button"
                           onClick={() => onDeleteFavorite(mix.id)}
                           aria-label={`Favorit ${mix.name} löschen`}
-                          className="p-1.5 text-[#6B7280] dark:text-[#94A3B8] hover:text-rose-600 dark:hover:text-rose-400 rounded-md hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
+                          className="p-1.5 text-slate-500 dark:text-[#94a3b8] hover:text-rose-600 dark:hover:text-rose-400 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -276,7 +285,7 @@ export const FavoritesModal: React.FC<FavoritesModalProps> = ({
                             onLoadFavorite(mix);
                             onClose();
                           }}
-                          className="flex-1 inline-flex items-center justify-center gap-1.5 py-1.5 px-3 text-xs font-semibold rounded-lg bg-[#111827] dark:bg-[#F1F5F9] text-white dark:text-[#0F172A] hover:bg-[#1F2937] dark:hover:bg-white cursor-pointer"
+                          className="sm-rgb-btn-primary flex-1 inline-flex items-center justify-center gap-1.5 py-1.5 px-3 text-xs font-semibold rounded-xl cursor-pointer"
                         >
                           <Upload className="w-3.5 h-3.5" aria-hidden="true" />
                           Laden
@@ -286,10 +295,10 @@ export const FavoritesModal: React.FC<FavoritesModalProps> = ({
                             type="button"
                             onClick={() => toggleCompare(mix.id)}
                             aria-pressed={isSelectedForCompare}
-                            className={`py-1.5 px-3 text-xs font-medium rounded-lg border cursor-pointer whitespace-nowrap ${
+                            className={`py-1.5 px-3 text-xs font-medium rounded-xl border cursor-pointer whitespace-nowrap transition-all ${
                               isSelectedForCompare
-                                ? 'border-[#2563EB] dark:border-[#60A5FA] bg-[#EFF6FF] dark:bg-[#1E3A8A]/40 text-[#1D4ED8] dark:text-[#BFDBFE]'
-                                : 'border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#111827] text-[#374151] dark:text-[#CBD5E1] hover:bg-[#F3F4F6] dark:hover:bg-[#1E293B]'
+                                ? 'border-cyan-500/70 dark:border-cyan-400/70 bg-cyan-500/15 text-cyan-700 dark:text-cyan-300'
+                                : 'border-slate-200/80 dark:border-white/15 bg-white/80 dark:bg-slate-800/75 text-[#0f172a] dark:text-[#f8fafc] hover:border-cyan-500/50 dark:hover:border-cyan-400/50'
                             }`}
                           >
                             {isSelectedForCompare ? 'Ausgewählt' : 'Zum Vergleich'}

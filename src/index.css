@@ -10,14 +10,14 @@
 
 body {
   font-family: var(--ui-font-body);
-  background: #f4f5f7;
-  color: #111827;
+  background: #f1f5f9;
+  color: #0f172a;
   transition: background-color 180ms ease, color 180ms ease;
 }
 
 html.dark body {
-  background: #0d0712;
-  color: #fdf2f8;
+  background: #07090e;
+  color: #f8fafc;
 }
 
 .font-display-ui {
@@ -31,7 +31,26 @@ html.dark body {
   letter-spacing: -0.015em;
 }
 
-/* Animierte Pink-RGB-Flow-Kante unter dem Header (abgestimmtes Pink-Spektrum) */
+/* =========================================================================
+   RGB-COCKPIT OUTER SHELL (nur für den Rahmen / App-Hülle, niemals .sm-preview)
+   ========================================================================= */
+
+.sm-cockpit-shell {
+  background-color: #f1f5f9;
+  background-image:
+    radial-gradient(ellipse 68% 44% at 14% 0%, rgba(236, 72, 153, 0.09), transparent 65%),
+    radial-gradient(ellipse 58% 40% at 86% 4%, rgba(6, 182, 212, 0.1), transparent 65%),
+    radial-gradient(ellipse 55% 42% at 50% 100%, rgba(139, 92, 246, 0.07), transparent 70%);
+}
+html.dark .sm-cockpit-shell {
+  background-color: #07090e;
+  background-image:
+    radial-gradient(ellipse 68% 44% at 16% 0%, rgba(236, 72, 153, 0.14), transparent 66%),
+    radial-gradient(ellipse 62% 42% at 84% 2%, rgba(6, 182, 212, 0.14), transparent 66%),
+    radial-gradient(ellipse 65% 48% at 50% 100%, rgba(139, 92, 246, 0.12), transparent 72%);
+}
+
+/* RGB-Spektrum-Leiste unter dem Sticky-Header (Pink -> Violett -> Cyan -> Grün) */
 .sm-header-rgb-bar {
   position: relative;
 }
@@ -42,40 +61,85 @@ html.dark body {
   right: 0;
   bottom: -1px;
   height: 2px;
-  background: linear-gradient(90deg, #e845bf, #e2204a, #e2983d, #d7266e, #e845bf);
-  background-size: 260% 100%;
-  animation: sm-rgb-flow-anim 5.5s linear infinite;
+  background: linear-gradient(90deg, #ec4899 0%, #8b5cf6 34%, #06b6d4 68%, #10b981 100%);
   opacity: 0.92;
   pointer-events: none;
 }
 
-/* Dezentes Pink-Karopapier + feines Laser-Grid-Ambiente auf der Hauptbühne */
+/* Fließender RGB-Gradient-Text für Header / H1 (Pink -> Violett -> Cyan -> Grün) */
+.sm-rgb-text {
+  background-image: linear-gradient(95deg, #ec4899 0%, #8b5cf6 34%, #06b6d4 68%, #10b981 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Primary-Buttons mit RGB-Farbverlauf und dezentem Cyan/Magenta/Violett-Glow bei Hover */
+.sm-rgb-btn-primary {
+  background-image: linear-gradient(120deg, #ec4899 0%, #8b5cf6 38%, #06b6d4 72%, #10b981 100%);
+  background-size: 210% 100%;
+  background-position: 0% 50%;
+  color: #ffffff;
+  box-shadow:
+    0 2px 10px rgba(139, 92, 246, 0.25),
+    0 0 14px rgba(6, 182, 212, 0.16);
+  transition: background-position 260ms ease, box-shadow 200ms ease, transform 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.sm-rgb-btn-primary:hover {
+  background-position: 100% 50%;
+  box-shadow:
+    0 4px 18px rgba(236, 72, 153, 0.34),
+    0 0 22px rgba(6, 182, 212, 0.32),
+    0 0 10px rgba(139, 92, 246, 0.28);
+  transform: translateY(-1px);
+}
+html.dark .sm-rgb-btn-primary {
+  box-shadow:
+    0 0 16px rgba(236, 72, 153, 0.28),
+    0 0 24px rgba(6, 182, 212, 0.22);
+}
+html.dark .sm-rgb-btn-primary:hover {
+  box-shadow:
+    0 0 24px rgba(236, 72, 153, 0.45),
+    0 0 32px rgba(6, 182, 212, 0.38),
+    0 0 14px rgba(139, 92, 246, 0.4);
+}
+
+/* Aktive Cockpit-Karte / Baustein-Auswahl mit subtilem RGB-Glow */
+.sm-cockpit-card-active {
+  border-color: rgba(6, 182, 212, 0.72);
+  background: linear-gradient(135deg, rgba(236, 72, 153, 0.08), rgba(139, 92, 246, 0.08), rgba(6, 182, 212, 0.09));
+  box-shadow:
+    0 0 0 1px rgba(139, 92, 246, 0.35),
+    0 4px 16px rgba(6, 182, 212, 0.14);
+}
+html.dark .sm-cockpit-card-active {
+  border-color: rgba(34, 211, 238, 0.65);
+  background: linear-gradient(135deg, rgba(236, 72, 153, 0.16), rgba(139, 92, 246, 0.16), rgba(6, 182, 212, 0.16));
+  box-shadow:
+    0 0 0 1px rgba(34, 211, 238, 0.32),
+    0 0 18px rgba(139, 92, 246, 0.24);
+}
+
+/* Vorschau-Bühne im RGB-Cockpit (ruhiges Tech-Raster ohne Verfälschung der DemoPreview) */
 .sm-studio-stage {
   position: relative;
-  background-color: #faf5f7;
+  background-color: rgba(248, 250, 252, 0.75);
   background-image:
-    radial-gradient(ellipse 68% 42% at 50% 0%, rgba(219, 39, 119, 0.08), transparent 72%),
-    linear-gradient(rgba(219, 39, 119, 0.065) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(219, 39, 119, 0.065) 1px, transparent 1px);
+    radial-gradient(ellipse 70% 42% at 50% 0%, rgba(6, 182, 212, 0.07), transparent 72%),
+    linear-gradient(rgba(15, 23, 42, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(15, 23, 42, 0.045) 1px, transparent 1px);
   background-size: 100% 100%, 28px 28px, 28px 28px;
 }
 html.dark .sm-studio-stage {
-  background-color: #0d0712;
+  background-color: rgba(11, 15, 25, 0.85);
   background-image:
-    radial-gradient(ellipse 70% 45% at 22% 8%, rgba(232, 69, 191, 0.14), transparent 68%),
-    radial-gradient(ellipse 60% 38% at 86% 18%, rgba(226, 152, 61, 0.08), transparent 70%),
-    linear-gradient(to top, rgba(219, 39, 119, 0.13) 0%, transparent 46%),
-    linear-gradient(rgba(219, 39, 119, 0.11) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(219, 39, 119, 0.11) 1px, transparent 1px);
+    radial-gradient(ellipse 68% 44% at 20% 8%, rgba(139, 92, 246, 0.13), transparent 68%),
+    radial-gradient(ellipse 60% 40% at 84% 16%, rgba(6, 182, 212, 0.11), transparent 70%),
+    radial-gradient(ellipse 56% 42% at 50% 96%, rgba(236, 72, 153, 0.09), transparent 72%),
+    linear-gradient(rgba(148, 163, 184, 0.065) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(148, 163, 184, 0.065) 1px, transparent 1px);
   background-size: 100% 100%, 100% 100%, 100% 100%, 28px 28px, 28px 28px;
-}
-
-/* Versetzter harter Schatten mit dezentem Pink-Akzent für zentrale Studio-Buttons */
-.sm-btn-editorial-pink {
-  box-shadow: 3px 3px 0 #111827;
-}
-html.dark .sm-btn-editorial-pink {
-  box-shadow: 3px 3px 0 rgba(232, 69, 191, 0.55), 0 0 18px rgba(219, 39, 119, 0.28);
 }
 
 .font-mono-ui {
@@ -92,17 +156,24 @@ html.dark .sm-btn-editorial-pink {
   background: transparent;
 }
 .sm-scroll::-webkit-scrollbar-thumb {
-  background: #d1d5db;
+  background: #cbd5e1;
   border-radius: 999px;
 }
 .sm-scroll::-webkit-scrollbar-thumb:hover {
-  background: #9ca3af;
+  background: #94a3b8;
 }
 html.dark .sm-scroll::-webkit-scrollbar-thumb {
   background: #334155;
 }
 html.dark .sm-scroll::-webkit-scrollbar-thumb:hover {
   background: #475569;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sm-header-rgb-bar::after,
+  .sm-rgb-text {
+    animation: none !important;
+  }
 }
 
 /* =========================================================================

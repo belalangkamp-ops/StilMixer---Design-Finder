@@ -244,20 +244,41 @@ export default function App() {
 
   return (
     <div
-      className="min-h-screen lg:h-screen flex flex-col bg-[#FAF5F7] dark:bg-[#0D0712] text-[#111827] dark:text-[#FDF2F8] lg:overflow-hidden transition-colors"
+      className="min-h-screen lg:h-screen flex flex-col sm-cockpit-shell text-[#0f172a] dark:text-[#f8fafc] lg:overflow-hidden transition-colors"
       data-mode={mode}
       data-appearance={appearance}
     >
-      {/* Kopfzeile mit dauerhaftem Modus- & Hell-/Dunkel-Umschalter + Pink-RGB-Flow-Kante */}
-      <header className="sm-header-rgb-bar h-14 shrink-0 bg-white/95 dark:bg-[#140B1D]/95 backdrop-blur-md border-b border-[#F3D1E2] dark:border-[#DB2777]/35 px-3 sm:px-4 lg:px-5 flex items-center justify-between gap-2 sm:gap-3 transition-colors z-20">
-        <div className="flex items-center gap-2 sm:gap-3 min-w-0 shrink-0">
-          <span className="font-editorial-brand text-xl sm:text-[22px] text-[#111827] dark:text-[#FDF2F8] dark:drop-shadow-[0_0_12px_rgba(232,69,191,0.45)] whitespace-nowrap">
-            StilMixer
-          </span>
+      {/* Sticky RGB-Cockpit-Headerbar mit Logo, Gradient-Titel, Modus- & Theme-Schalter */}
+      <header className="sticky top-0 sm-header-rgb-bar h-14 shrink-0 bg-white/80 dark:bg-slate-900/75 backdrop-blur-md border-b border-slate-200/80 dark:border-white/10 px-2.5 sm:px-4 lg:px-5 flex items-center justify-between gap-1.5 sm:gap-3 transition-colors z-30">
+        <div className="flex items-center gap-1.5 sm:gap-3 min-w-0 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <span
+              className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-white/90 dark:bg-slate-950/80 border border-slate-200/90 dark:border-white/15 shadow-[0_2px_10px_rgba(139,92,246,0.18)] dark:shadow-[0_0_16px_rgba(6,182,212,0.25)] flex items-center justify-center shrink-0"
+              aria-hidden="true"
+            >
+              <svg viewBox="0 0 24 24" className="w-3.5 h-3.5 sm:w-4 sm:h-4" fill="none">
+                <defs>
+                  <linearGradient id="sm-logo-rgb" x1="2" y1="2" x2="22" y2="22" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stopColor="#ec4899" />
+                    <stop offset="38%" stopColor="#8b5cf6" />
+                    <stop offset="72%" stopColor="#06b6d4" />
+                    <stop offset="100%" stopColor="#10b981" />
+                  </linearGradient>
+                </defs>
+                <path
+                  d="M12 2.5L14.6 9.4L21.5 12L14.6 14.6L12 21.5L9.4 14.6L2.5 12L9.4 9.4L12 2.5Z"
+                  fill="url(#sm-logo-rgb)"
+                />
+              </svg>
+            </span>
+            <h1 className="font-display-ui font-extrabold text-base sm:text-xl tracking-tight sm-rgb-text whitespace-nowrap shrink-0">
+              StilMixer
+            </h1>
+          </div>
 
           {/* Immer sichtbarer Modus-Umschalter: Einfach | Erweitert */}
           <div
-            className="flex items-center bg-[#F9ECF2] dark:bg-[#231331] p-0.5 rounded-lg border border-[#F3D1E2] dark:border-[#DB2777]/30"
+            className="flex items-center bg-slate-100/90 dark:bg-slate-800/75 p-0.5 rounded-xl border border-slate-200/80 dark:border-white/10"
             role="group"
             aria-label="Modus wechseln"
           >
@@ -265,10 +286,10 @@ export default function App() {
               type="button"
               onClick={() => handleSelectMode('simple')}
               aria-pressed={isSimple}
-              className={`px-2 sm:px-2.5 py-1 text-[11px] font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+              className={`px-1.5 sm:px-2.5 py-1 text-[11px] font-semibold rounded-lg transition-all whitespace-nowrap cursor-pointer ${
                 isSimple
-                  ? 'bg-[#DB2777] text-white shadow-xs'
-                  : 'text-[#6B4A5A] dark:text-[#DFC4D4] hover:text-[#111827] dark:hover:text-[#FDF2F8]'
+                  ? 'sm-rgb-btn-primary'
+                  : 'text-slate-600 dark:text-[#94a3b8] hover:text-[#0f172a] dark:hover:text-[#f8fafc]'
               }`}
             >
               Einfach
@@ -277,10 +298,10 @@ export default function App() {
               type="button"
               onClick={() => handleSelectMode('advanced')}
               aria-pressed={!isSimple}
-              className={`px-2 sm:px-2.5 py-1 text-[11px] font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+              className={`px-1.5 sm:px-2.5 py-1 text-[11px] font-semibold rounded-lg transition-all whitespace-nowrap cursor-pointer ${
                 !isSimple
-                  ? 'bg-[#DB2777] text-white shadow-xs'
-                  : 'text-[#6B4A5A] dark:text-[#DFC4D4] hover:text-[#111827] dark:hover:text-[#FDF2F8]'
+                  ? 'sm-rgb-btn-primary'
+                  : 'text-slate-600 dark:text-[#94a3b8] hover:text-[#0f172a] dark:hover:text-[#f8fafc]'
               }`}
             >
               Erweitert
@@ -293,9 +314,9 @@ export default function App() {
           <button
             type="button"
             onClick={handleSurprise}
-            className="inline-flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 text-xs font-medium text-[#111827] dark:text-[#E2E8F0] rounded-lg hover:bg-[#F3F4F6] dark:hover:bg-[#1F2937] transition-colors cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 text-xs font-medium text-[#0f172a] dark:text-[#f8fafc] rounded-xl hover:bg-slate-200/60 dark:hover:bg-white/10 transition-colors cursor-pointer whitespace-nowrap"
           >
-            <Dice5 className="w-3.5 h-3.5" aria-hidden="true" />
+            <Dice5 className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" aria-hidden="true" />
             {isSimple ? 'Zufall' : 'Überrasch mich'}
           </button>
 
@@ -303,9 +324,9 @@ export default function App() {
             <button
               type="button"
               onClick={handleOnePerCategory}
-              className="hidden lg:inline-flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 text-xs font-medium text-[#111827] dark:text-[#E2E8F0] rounded-lg hover:bg-[#F3F4F6] dark:hover:bg-[#1F2937] transition-colors cursor-pointer whitespace-nowrap"
+              className="hidden lg:inline-flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 text-xs font-medium text-[#0f172a] dark:text-[#f8fafc] rounded-xl hover:bg-slate-200/60 dark:hover:bg-white/10 transition-colors cursor-pointer whitespace-nowrap"
             >
-              <Layers className="w-3.5 h-3.5" aria-hidden="true" />
+              <Layers className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400" aria-hidden="true" />
               Pro Kategorie 1
             </button>
           )}
@@ -313,26 +334,37 @@ export default function App() {
           <button
             type="button"
             onClick={() => setFavoritesOpen(true)}
-            className="inline-flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 text-xs font-medium text-[#111827] dark:text-[#E2E8F0] rounded-lg hover:bg-[#F3F4F6] dark:hover:bg-[#1F2937] transition-colors cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 text-xs font-medium text-[#0f172a] dark:text-[#f8fafc] rounded-xl hover:bg-slate-200/60 dark:hover:bg-white/10 transition-colors cursor-pointer whitespace-nowrap"
           >
-            <Heart className="w-3.5 h-3.5" aria-hidden="true" />
+            <Heart className="w-3.5 h-3.5 text-pink-600 dark:text-pink-400" aria-hidden="true" />
             {isSimple ? `Favorit merken (${favorites.length})` : `Favoriten (${favorites.length})`}
           </button>
 
           <button
             type="button"
             onClick={handleReset}
-            className="inline-flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 text-xs font-medium text-[#4B5563] dark:text-[#9CA3AF] rounded-lg hover:bg-[#F3F4F6] dark:hover:bg-[#1F2937] hover:text-[#111827] dark:hover:text-[#F1F5F9] transition-colors cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 text-xs font-medium text-slate-600 dark:text-[#94a3b8] rounded-xl hover:bg-slate-200/60 dark:hover:bg-white/10 hover:text-[#0f172a] dark:hover:text-[#f8fafc] transition-colors cursor-pointer whitespace-nowrap"
           >
             <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
             Zurücksetzen
           </button>
         </nav>
 
-        {/* Rechte Aktionen: Eigenständiger Hell-/Dunkel-Schalter + Export */}
-        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        {/* Rechte Aktionen: Live-Status-Chip + Theme-Switcher (Sonne/Mond) + RGB Export-Button */}
+        <div className="flex items-center gap-1 sm:gap-2 shrink-0">
           <div
-            className="flex items-center bg-[#F3F4F6] dark:bg-[#1F2937] p-0.5 rounded-lg border border-[#E5E7EB] dark:border-[#374151]"
+            className="hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/75 dark:bg-slate-800/70 backdrop-blur-md border border-slate-200/80 dark:border-white/10 text-[11px] font-medium text-[#0f172a] dark:text-[#f8fafc] whitespace-nowrap"
+            aria-label={`${activeIds.length} aktive Design-Bausteine`}
+          >
+            <span
+              className="w-2 h-2 rounded-full bg-emerald-500 shadow-[0_0_8px_#10b981]"
+              aria-hidden="true"
+            />
+            <span className="font-mono-ui">{activeIds.length} Aktiv</span>
+          </div>
+
+          <div
+            className="flex items-center bg-slate-100/90 dark:bg-slate-800/75 p-0.5 rounded-xl border border-slate-200/80 dark:border-white/10"
             role="group"
             aria-label="Hell oder Dunkel umschalten"
             data-testid="appearance-switch"
@@ -344,13 +376,13 @@ export default function App() {
               aria-label="Hell (Light Mode)"
               title="Hell (Light Mode)"
               data-testid="appearance-light-btn"
-              className={`inline-flex items-center gap-1 px-1.5 sm:px-2 py-1 text-[11px] font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+              className={`inline-flex items-center gap-1 px-1.5 sm:px-2 py-1 text-[11px] font-semibold rounded-lg transition-all whitespace-nowrap cursor-pointer ${
                 !isDark
-                  ? 'bg-white text-[#111827] shadow-xs'
-                  : 'text-[#9CA3AF] hover:text-[#F1F5F9]'
+                  ? 'bg-white text-[#0f172a] shadow-xs ring-1 ring-slate-200/80'
+                  : 'text-[#94a3b8] hover:text-[#f8fafc]'
               }`}
             >
-              <Sun className="w-3.5 h-3.5" aria-hidden="true" />
+              <Sun className={`w-3.5 h-3.5 ${!isDark ? 'text-amber-500' : ''}`} aria-hidden="true" />
               <span className="hidden xl:inline">Hell</span>
             </button>
             <button
@@ -360,13 +392,13 @@ export default function App() {
               aria-label="Dunkel (Dark Mode)"
               title="Dunkel (Dark Mode)"
               data-testid="appearance-dark-btn"
-              className={`inline-flex items-center gap-1 px-1.5 sm:px-2 py-1 text-[11px] font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+              className={`inline-flex items-center gap-1 px-1.5 sm:px-2 py-1 text-[11px] font-semibold rounded-lg transition-all whitespace-nowrap cursor-pointer ${
                 isDark
-                  ? 'bg-[#0F172A] text-[#F1F5F9] shadow-xs ring-1 ring-[#334155]'
-                  : 'text-[#4B5563] hover:text-[#111827]'
+                  ? 'bg-slate-950/90 text-[#f8fafc] shadow-[0_0_12px_rgba(6,182,212,0.28)] ring-1 ring-white/15'
+                  : 'text-slate-600 hover:text-[#0f172a]'
               }`}
             >
-              <Moon className="w-3.5 h-3.5" aria-hidden="true" />
+              <Moon className={`w-3.5 h-3.5 ${isDark ? 'text-cyan-400' : ''}`} aria-hidden="true" />
               <span className="hidden xl:inline">Dunkel</span>
             </button>
           </div>
@@ -375,16 +407,16 @@ export default function App() {
             type="button"
             onClick={() => setFavoritesOpen(true)}
             aria-label="Favoriten öffnen"
-            className="md:hidden inline-flex items-center gap-1 px-2 py-1.5 text-xs font-medium text-[#111827] dark:text-[#F1F5F9] rounded-lg border border-[#E5E7EB] dark:border-[#374151] bg-white dark:bg-[#1F2937] cursor-pointer"
+            className="md:hidden inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-[#0f172a] dark:text-[#f8fafc] rounded-xl border border-slate-200/80 dark:border-white/10 bg-white/80 dark:bg-slate-800/75 cursor-pointer shrink-0"
           >
-            <Heart className="w-3.5 h-3.5" aria-hidden="true" />
+            <Heart className="w-3.5 h-3.5 text-pink-500" aria-hidden="true" />
             {favorites.length}
           </button>
           <button
             type="button"
             onClick={() => setExportOpen(true)}
             data-testid="header-prompt-export-btn"
-            className="sm-btn-editorial-pink hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#DB2777] text-white hover:bg-[#BE185D] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            className="sm-rgb-btn-primary hidden sm:inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-xl cursor-pointer whitespace-nowrap shrink-0"
           >
             <FileText className="w-3.5 h-3.5" aria-hidden="true" />
             <span className="hidden lg:inline">{isSimple ? 'KI-Prompt' : 'KI-Prompt & Export'}</span>
@@ -394,15 +426,15 @@ export default function App() {
       </header>
 
       {/* Mobiler Bereichsumschalter (Vorschau / Bausteine) */}
-      <div className="lg:hidden flex items-center gap-1 p-2 bg-white dark:bg-[#111827] border-b border-[#E5E7EB] dark:border-[#1F2937]">
+      <div className="lg:hidden flex items-center gap-1.5 p-2 bg-white/80 dark:bg-slate-900/75 backdrop-blur-md border-b border-slate-200/80 dark:border-white/10">
         <button
           type="button"
           onClick={() => setMobilePane('preview')}
           aria-pressed={mobilePane === 'preview'}
-          className={`flex-1 py-2 text-xs font-semibold rounded-lg cursor-pointer ${
+          className={`flex-1 py-2 text-xs font-semibold rounded-xl cursor-pointer transition-all ${
             mobilePane === 'preview'
-              ? 'bg-[#111827] dark:bg-[#F1F5F9] text-white dark:text-[#0F172A]'
-              : 'bg-[#F3F4F6] dark:bg-[#1F2937] text-[#374151] dark:text-[#CBD5E1]'
+              ? 'sm-rgb-btn-primary'
+              : 'bg-slate-100/90 dark:bg-slate-800/70 text-slate-700 dark:text-[#94a3b8]'
           }`}
         >
           Live-Vorschau
@@ -411,10 +443,10 @@ export default function App() {
           type="button"
           onClick={() => setMobilePane('controls')}
           aria-pressed={mobilePane === 'controls'}
-          className={`flex-1 inline-flex items-center justify-center gap-1.5 py-2 text-xs font-semibold rounded-lg cursor-pointer ${
+          className={`flex-1 inline-flex items-center justify-center gap-1.5 py-2 text-xs font-semibold rounded-xl cursor-pointer transition-all ${
             mobilePane === 'controls'
-              ? 'bg-[#111827] dark:bg-[#F1F5F9] text-white dark:text-[#0F172A]'
-              : 'bg-[#F3F4F6] dark:bg-[#1F2937] text-[#374151] dark:text-[#CBD5E1]'
+              ? 'sm-rgb-btn-primary'
+              : 'bg-slate-100/90 dark:bg-slate-800/70 text-slate-700 dark:text-[#94a3b8]'
           }`}
         >
           <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
@@ -422,18 +454,18 @@ export default function App() {
         </button>
       </div>
 
-      {/* Hauptbereich: Live-Vorschau links + Baustein-Mixer rechts */}
-      <main className="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden">
-        {/* Linke Bühne: Demo-Webseite */}
+      {/* Hauptbereich: Cockpit-Dashboard mit abgerundeten Glassmorphism-Karten (rounded-2xl) */}
+      <main className="flex-1 flex flex-col lg:flex-row gap-3 lg:gap-4 p-2.5 sm:p-3.5 lg:p-4 min-h-0 overflow-hidden">
+        {/* Linkes Cockpit-Panel: Live-Vorschau & Werkzeugleiste */}
         <section
           className={`${
             mobilePane === 'controls' ? 'hidden lg:flex' : 'flex'
-          } flex-1 flex-col min-w-0 min-h-0`}
+          } flex-1 flex-col min-w-0 min-h-0 rounded-2xl bg-white/80 dark:bg-slate-900/75 backdrop-blur-md border border-slate-200/80 dark:border-white/10 shadow-[0_8px_32px_rgba(15,23,42,0.06)] dark:shadow-[0_16px_44px_rgba(0,0,0,0.45)] overflow-hidden transition-colors`}
         >
           {/* Werkzeugleiste über der Vorschau */}
-          <div className="px-4 py-2.5 bg-[#FDF7FA] dark:bg-[#120919] border-b border-[#F3D1E2] dark:border-[#DB2777]/25 flex flex-wrap items-center justify-between gap-2.5 transition-colors">
+          <div className="px-4 py-2.5 bg-white/60 dark:bg-slate-950/45 border-b border-slate-200/80 dark:border-white/10 flex flex-wrap items-center justify-between gap-2.5 transition-colors">
             {/* Demo-Inhalt Umschalter */}
-            <div className="flex items-center gap-1 bg-[#F5E5EE] dark:bg-[#21112E] p-0.5 rounded-lg overflow-x-auto sm-scroll">
+            <div className="flex items-center gap-1 bg-slate-100/90 dark:bg-slate-800/75 p-0.5 rounded-xl border border-slate-200/70 dark:border-white/10 overflow-x-auto sm-scroll">
               {DEMO_TEMPLATE_LIST.map((tpl) => {
                 const active = templateId === tpl.id;
                 return (
@@ -442,10 +474,10 @@ export default function App() {
                     type="button"
                     onClick={() => setTemplateId(tpl.id)}
                     aria-pressed={active}
-                    className={`px-2.5 py-1 text-[11px] font-medium rounded-md whitespace-nowrap transition-colors cursor-pointer ${
+                    className={`px-2.5 py-1 text-[11px] font-medium rounded-lg whitespace-nowrap transition-all cursor-pointer ${
                       active
-                        ? 'bg-white dark:bg-[#DB2777] text-[#111827] dark:text-white font-semibold shadow-xs'
-                        : 'text-[#6B4A5A] dark:text-[#DFC4D4] hover:text-[#111827] dark:hover:text-[#FDF2F8]'
+                        ? 'sm-rgb-btn-primary font-semibold'
+                        : 'text-slate-600 dark:text-[#94a3b8] hover:text-[#0f172a] dark:hover:text-[#f8fafc]'
                     }`}
                   >
                     {tpl.label}
@@ -457,7 +489,7 @@ export default function App() {
             {/* Geräte-Vorschau (nur im Modus „Erweitert" und ab Tablet-Breite) */}
             {!isSimple && (
               <div
-                className="hidden md:flex items-center gap-1 bg-[#EAECEF] dark:bg-[#1E293B] p-0.5 rounded-lg"
+                className="hidden md:flex items-center gap-1 bg-slate-100/90 dark:bg-slate-800/75 p-0.5 rounded-xl border border-slate-200/70 dark:border-white/10"
                 role="group"
                 aria-label="Geräte-Vorschau"
               >
@@ -475,10 +507,10 @@ export default function App() {
                       aria-pressed={active}
                       aria-label={`${label}-Vorschau`}
                       title={`${label}-Vorschau`}
-                      className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium rounded-md whitespace-nowrap cursor-pointer transition-colors ${
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded-lg whitespace-nowrap cursor-pointer transition-all ${
                         active
-                          ? 'bg-white dark:bg-[#0F172A] text-[#111827] dark:text-[#F1F5F9] shadow-xs'
-                          : 'text-[#4B5563] dark:text-[#94A3B8] hover:text-[#111827] dark:hover:text-[#F1F5F9]'
+                          ? 'bg-white dark:bg-slate-950/90 text-[#0f172a] dark:text-[#f8fafc] shadow-xs ring-1 ring-slate-200/80 dark:ring-cyan-400/40'
+                          : 'text-slate-600 dark:text-[#94a3b8] hover:text-[#0f172a] dark:hover:text-[#f8fafc]'
                       }`}
                     >
                       <Icon className="w-3.5 h-3.5" aria-hidden="true" />
@@ -491,29 +523,29 @@ export default function App() {
           </div>
 
           {/* Mobile Schnellaktionen */}
-          <div className="md:hidden px-4 py-2 bg-white dark:bg-[#111827] border-b border-[#E5E7EB] dark:border-[#1F2937] flex items-center gap-1.5 overflow-x-auto sm-scroll">
+          <div className="md:hidden px-4 py-2 bg-white/70 dark:bg-slate-900/60 border-b border-slate-200/80 dark:border-white/10 flex items-center gap-1.5 overflow-x-auto sm-scroll">
             <button
               type="button"
               onClick={handleSurprise}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium rounded-md border border-[#E5E7EB] dark:border-[#374151] bg-white dark:bg-[#1F2937] text-[#111827] dark:text-[#F1F5F9] whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium rounded-lg border border-slate-200/80 dark:border-white/10 bg-white/80 dark:bg-slate-800/75 text-[#0f172a] dark:text-[#f8fafc] whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <Dice5 className="w-3 h-3" aria-hidden="true" />
+              <Dice5 className="w-3 h-3 text-cyan-500" aria-hidden="true" />
               {isSimple ? 'Zufall' : 'Überrasch mich'}
             </button>
             {!isSimple && (
               <button
                 type="button"
                 onClick={handleOnePerCategory}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium rounded-md border border-[#E5E7EB] dark:border-[#374151] bg-white dark:bg-[#1F2937] text-[#111827] dark:text-[#F1F5F9] whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium rounded-lg border border-slate-200/80 dark:border-white/10 bg-white/80 dark:bg-slate-800/75 text-[#0f172a] dark:text-[#f8fafc] whitespace-nowrap shrink-0 cursor-pointer"
               >
-                <Layers className="w-3 h-3" aria-hidden="true" />
+                <Layers className="w-3 h-3 text-violet-500" aria-hidden="true" />
                 Pro Kategorie 1
               </button>
             )}
             <button
               type="button"
               onClick={handleReset}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium rounded-md border border-[#E5E7EB] dark:border-[#374151] bg-white dark:bg-[#1F2937] text-[#4B5563] dark:text-[#CBD5E1] whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium rounded-lg border border-slate-200/80 dark:border-white/10 bg-white/80 dark:bg-slate-800/75 text-slate-600 dark:text-[#94a3b8] whitespace-nowrap shrink-0 cursor-pointer"
             >
               <RotateCcw className="w-3 h-3" aria-hidden="true" />
               Zurücksetzen
@@ -521,17 +553,18 @@ export default function App() {
             <button
               type="button"
               onClick={() => setExportOpen(true)}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold rounded-md bg-[#DB2777] text-white whitespace-nowrap shrink-0 cursor-pointer"
+              className="sm-rgb-btn-primary inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
             >
               <FileText className="w-3 h-3" aria-hidden="true" />
               KI-Prompt
             </button>
           </div>
 
-          {/* Aktive Bausteine Leiste (direkt entfernbar) */}
+          {/* Aktive Bausteine Leiste (transparente Cockpit-Chips mit Glow-Punkt, direkt entfernbar) */}
           {activeIds.length > 0 && (
-            <div className="px-4 py-2 bg-white/95 dark:bg-[#140B1D] border-b border-[#F3D1E2] dark:border-[#DB2777]/25 flex items-center gap-1.5 overflow-x-auto sm-scroll">
-              <span className="text-[11px] font-medium text-[#6B4A5A] dark:text-[#DFC4D4] whitespace-nowrap mr-1">
+            <div className="px-4 py-2 bg-white/55 dark:bg-slate-950/35 border-b border-slate-200/80 dark:border-white/10 flex items-center gap-1.5 overflow-x-auto sm-scroll">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 dark:text-[#94a3b8] whitespace-nowrap mr-1">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shadow-[0_0_8px_#10b981]" aria-hidden="true" />
                 Aktiv:
               </span>
               {activeIds.map((id) => {
@@ -543,17 +576,17 @@ export default function App() {
                     type="button"
                     onClick={() => toggleBlock(id)}
                     aria-label={`${block.name} entfernen`}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded-md bg-[#FCE7F3] dark:bg-[#2A1335] text-[#831843] dark:text-[#FBCFE8] border border-[#F9A8D4]/70 dark:border-[#DB2777]/40 hover:bg-[#FBCFE8] dark:hover:bg-[#3A1949] whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                    className="inline-flex items-center gap-1 px-2.5 py-0.5 text-[11px] font-medium rounded-full bg-white/80 dark:bg-slate-800/70 text-[#0f172a] dark:text-[#f8fafc] border border-slate-200/90 dark:border-white/15 hover:border-cyan-500/70 dark:hover:border-cyan-400/70 hover:shadow-[0_0_10px_rgba(6,182,212,0.2)] whitespace-nowrap shrink-0 cursor-pointer transition-all"
                   >
                     <span>{block.name}</span>
-                    <X className="w-3 h-3 text-[#BE185D] dark:text-[#F472B6]" aria-hidden="true" />
+                    <X className="w-3 h-3 text-pink-600 dark:text-cyan-400" aria-hidden="true" />
                   </button>
                 );
               })}
             </div>
           )}
 
-          {/* Scrollbare Vorschau-Bühne mit dezentem Pink-Karopapier & Laser-Grid */}
+          {/* Scrollbare Vorschau-Bühne (unveränderte DemoPreview im Inneren) */}
           <div
             ref={previewContainerRef}
             className="sm-studio-stage flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 sm-scroll"
@@ -568,11 +601,11 @@ export default function App() {
           </div>
         </section>
 
-        {/* Rechte Seite: Baustein-Steuerung */}
+        {/* Rechtes Cockpit-Panel: Baustein-Steuerung */}
         <div
           className={`${
             mobilePane === 'preview' ? 'hidden lg:block' : 'block'
-          } w-full lg:w-[410px] xl:w-[440px] shrink-0 h-[calc(100vh-105px)] lg:h-full min-h-0`}
+          } w-full lg:w-[410px] xl:w-[440px] shrink-0 h-[calc(100vh-124px)] lg:h-full min-h-0 rounded-2xl bg-white/80 dark:bg-slate-900/75 backdrop-blur-md border border-slate-200/80 dark:border-white/10 shadow-[0_8px_32px_rgba(15,23,42,0.06)] dark:shadow-[0_16px_44px_rgba(0,0,0,0.45)] overflow-hidden`}
         >
           <MixerSidebar
             mode={mode}
