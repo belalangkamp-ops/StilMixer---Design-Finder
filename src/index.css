@@ -1838,6 +1838,2018 @@ html.dark .sm-scroll::-webkit-scrollbar-thumb:hover {
   transition: transform 420ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+/* =========================================================================
+   9. INTERAKTIVE MAUS-, KLICK-, HOVER- & SCROLL-EFFEKTE
+   ========================================================================= */
+
+.sm-ifx-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 18;
+}
+
+.sm-ifx-spotlight-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 4;
+  background: radial-gradient(
+    320px circle at var(--sm-mx, 50%) var(--sm-my, 36%),
+    color-mix(in srgb, var(--fx-c2) 26%, rgba(255, 255, 255, 0.24)),
+    transparent 72%
+  );
+  transition: opacity 220ms ease;
+}
+
+.sm-ifx-aurora-orb-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  background: radial-gradient(
+    260px circle at var(--sm-mx, 50%) var(--sm-my, 36%),
+    color-mix(in srgb, var(--fx-c1) 34%, transparent) 0%,
+    color-mix(in srgb, var(--fx-c4) 22%, transparent) 42%,
+    transparent 75%
+  );
+  filter: blur(18px);
+}
+
+.sm-ifx-flashlight-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 14;
+  background: radial-gradient(
+    210px circle at var(--sm-mx, 50%) var(--sm-my, 36%),
+    transparent 0%,
+    transparent 45%,
+    rgba(2, 6, 23, 0.68) 100%
+  );
+}
+.sm-appearance-light .sm-ifx-flashlight-layer {
+  background: radial-gradient(
+    210px circle at var(--sm-mx, 50%) var(--sm-my, 36%),
+    transparent 0%,
+    transparent 48%,
+    rgba(15, 23, 42, 0.56) 100%
+  );
+}
+
+.sm-ifx-scroll-track {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+  background: color-mix(in srgb, var(--sm-text) 10%, transparent);
+  pointer-events: none;
+  z-index: 20;
+  overflow: hidden;
+}
+.sm-ifx-scroll-bar {
+  height: 100%;
+  width: 100%;
+  transform-origin: left center;
+  transform: scaleX(0.18);
+  background: linear-gradient(90deg, var(--fx-c1), var(--fx-c2), var(--fx-c3), var(--fx-c4));
+  box-shadow: 0 0 12px color-mix(in srgb, var(--fx-c3) 55%, transparent);
+  transition: transform 120ms ease-out;
+}
+
+.sm-ifx-card-3d-tilt .sm-card[data-ifx-hover='true'] {
+  transform: perspective(900px) rotateX(var(--sm-tilt-x, 0deg)) rotateY(var(--sm-tilt-y, 0deg)) translateY(-2px);
+  box-shadow:
+    0 20px 36px rgba(15, 23, 42, 0.18),
+    0 0 0 1px color-mix(in srgb, var(--sm-accent) 45%, transparent);
+  background-image: radial-gradient(
+    240px circle at var(--sm-card-mx, 50%) var(--sm-card-my, 50%),
+    rgba(255, 255, 255, 0.16),
+    transparent 70%
+  );
+}
+
+.sm-ifx-card-magnetic .sm-card[data-ifx-hover='true'],
+.sm-ifx-card-magnetic .sm-btn-primary[data-ifx-hover='true'] {
+  transform: translate(var(--sm-mag-x, 0px), var(--sm-mag-y, 0px));
+  border-color: var(--sm-accent);
+  box-shadow: 0 0 22px color-mix(in srgb, var(--sm-accent) 34%, transparent);
+}
+
+.sm-ifx-card-3d-tilt.sm-ifx-card-magnetic .sm-card[data-ifx-hover='true'] {
+  transform: perspective(900px) rotateX(var(--sm-tilt-x, 0deg)) rotateY(var(--sm-tilt-y, 0deg))
+    translate(var(--sm-mag-x, 0px), var(--sm-mag-y, 0px));
+}
+
+@keyframes sm-ifx-split-anim {
+  0% { filter: drop-shadow(3px 0 0 var(--fx-c1)) drop-shadow(-3px 0 0 var(--fx-c4)); }
+  50% { filter: drop-shadow(-2px 0 0 var(--fx-c1)) drop-shadow(2px 0 0 var(--fx-c4)); }
+  100% { filter: none; }
+}
+.sm-ifx-split-flash .sm-preview-inner {
+  animation: sm-ifx-split-anim 200ms ease-out;
+}
+
+/* =========================================================================
+   10. ERWEITERUNGSKATALOG (200 NEUE BAUSTEINE)
+   Strikt isoliert auf .sm-* Klassen – berührt den äußeren App-Rahmen nicht.
+   ========================================================================= */
+
+/* --- 10.1 Neue Muster-Hintergründe (36) --- */
+
+.sm-pat-terrazzo .sm-bg-layer {
+  background-image:
+    radial-gradient(ellipse 6px 4px at 14% 22%, #e11d48 92%, transparent 96%),
+    radial-gradient(ellipse 5px 7px at 68% 18%, #0284c7 92%, transparent 96%),
+    radial-gradient(ellipse 7px 4px at 42% 62%, #d97706 92%, transparent 96%),
+    radial-gradient(ellipse 4px 6px at 84% 72%, #059669 92%, transparent 96%),
+    radial-gradient(ellipse 5px 3px at 26% 84%, color-mix(in srgb, var(--sm-text) 35%, transparent) 92%, transparent 96%);
+  background-size: 96px 96px;
+  opacity: 0.42;
+}
+
+.sm-pat-seigaiha .sm-bg-layer {
+  background-image:
+    radial-gradient(circle at 50% 100%, transparent 10px, color-mix(in srgb, var(--sm-accent) 18%, transparent) 11px 13px, transparent 14px 20px, color-mix(in srgb, var(--sm-accent) 14%, transparent) 21px 23px, transparent 24px 30px, color-mix(in srgb, var(--sm-text) 10%, transparent) 31px 33px, transparent 34px),
+    radial-gradient(circle at 0% 50%, transparent 10px, color-mix(in srgb, var(--sm-accent) 16%, transparent) 11px 13px, transparent 14px 20px, color-mix(in srgb, var(--sm-text) 10%, transparent) 21px 23px, transparent 24px);
+  background-size: 64px 32px;
+}
+
+.sm-pat-art-deco-fan .sm-bg-layer {
+  background-image:
+    repeating-radial-gradient(circle at 50% 100%, transparent 0 9px, color-mix(in srgb, #eab308 26%, transparent) 9px 10.5px, transparent 10.5px 19px),
+    linear-gradient(180deg, transparent 50%, color-mix(in srgb, #eab308 10%, transparent) 100%);
+  background-size: 76px 48px, 100% 100%;
+}
+
+.sm-pat-memphis-confetti .sm-bg-layer {
+  background-image:
+    radial-gradient(circle at 18% 24%, color-mix(in srgb, #ec4899 42%, transparent) 4px, transparent 4.5px),
+    radial-gradient(circle at 76% 68%, color-mix(in srgb, #06b6d4 42%, transparent) 5px, transparent 5.5px),
+    linear-gradient(135deg, transparent 46%, color-mix(in srgb, #facc15 48%, transparent) 46% 52%, transparent 52%),
+    linear-gradient(-25deg, transparent 70%, color-mix(in srgb, var(--sm-text) 16%, transparent) 70% 73%, transparent 73%);
+  background-size: 88px 88px, 94px 94px, 72px 72px, 110px 80px;
+}
+
+.sm-pat-halftone .sm-bg-layer {
+  background-image:
+    radial-gradient(color-mix(in srgb, var(--sm-text) 18%, transparent) 2.2px, transparent 2.5px),
+    radial-gradient(color-mix(in srgb, var(--sm-accent) 18%, transparent) 1.6px, transparent 1.9px);
+  background-size: 14px 14px, 14px 14px;
+  background-position: 0 0, 7px 7px;
+  opacity: 0.65;
+}
+
+.sm-pat-isometric-cubes .sm-bg-layer {
+  background-image:
+    linear-gradient(30deg, color-mix(in srgb, var(--sm-text) 10%, transparent) 12%, transparent 12.5%, transparent 87%, color-mix(in srgb, var(--sm-text) 10%, transparent) 87.5%),
+    linear-gradient(150deg, color-mix(in srgb, var(--sm-accent) 12%, transparent) 12%, transparent 12.5%, transparent 87%, color-mix(in srgb, var(--sm-accent) 12%, transparent) 87.5%),
+    linear-gradient(30deg, color-mix(in srgb, var(--sm-text) 6%, transparent) 12%, transparent 12.5%, transparent 87%, color-mix(in srgb, var(--sm-text) 6%, transparent) 87.5%),
+    linear-gradient(150deg, color-mix(in srgb, var(--sm-accent) 8%, transparent) 12%, transparent 12.5%, transparent 87%, color-mix(in srgb, var(--sm-accent) 8%, transparent) 87.5%);
+  background-size: 48px 84px;
+  background-position: 0 0, 0 0, 24px 42px, 24px 42px;
+}
+
+.sm-pat-circuit-board .sm-bg-layer {
+  background-image:
+    radial-gradient(circle at 20px 20px, color-mix(in srgb, var(--fx-c3) 40%, transparent) 3px, transparent 3.4px),
+    radial-gradient(circle at 60px 60px, color-mix(in srgb, var(--fx-c3) 34%, transparent) 2.5px, transparent 2.9px),
+    linear-gradient(90deg, transparent 19px, color-mix(in srgb, var(--fx-c3) 22%, transparent) 19px 21px, transparent 21px),
+    linear-gradient(0deg, transparent 59px, color-mix(in srgb, var(--fx-c3) 18%, transparent) 59px 61px, transparent 61px);
+  background-size: 80px 80px;
+}
+
+.sm-pat-mesh-gradient .sm-bg-layer {
+  background-image:
+    radial-gradient(ellipse 60% 55% at 12% 18%, color-mix(in srgb, var(--fx-c1) 34%, transparent), transparent 68%),
+    radial-gradient(ellipse 55% 50% at 88% 22%, color-mix(in srgb, var(--fx-c4) 32%, transparent), transparent 70%),
+    radial-gradient(ellipse 65% 50% at 52% 90%, color-mix(in srgb, var(--fx-c2) 28%, transparent), transparent 72%),
+    radial-gradient(ellipse 45% 40% at 32% 60%, color-mix(in srgb, var(--fx-c3) 22%, transparent), transparent 70%);
+}
+
+.sm-pat-marble-veins .sm-bg-layer {
+  background-image:
+    linear-gradient(118deg, transparent 16%, color-mix(in srgb, var(--sm-text) 9%, transparent) 17.5%, transparent 19%, transparent 52%, color-mix(in srgb, var(--sm-text) 7%, transparent) 53%, transparent 55%),
+    linear-gradient(132deg, transparent 34%, color-mix(in srgb, var(--sm-text) 6%, transparent) 35%, transparent 37%, transparent 74%, color-mix(in srgb, var(--sm-accent) 8%, transparent) 75%, transparent 76.5%);
+  background-size: 260px 260px;
+}
+
+.sm-pat-woodgrain .sm-bg-layer {
+  background-image:
+    repeating-linear-gradient(
+      92deg,
+      color-mix(in srgb, #92400e 10%, transparent) 0px,
+      color-mix(in srgb, #92400e 10%, transparent) 6px,
+      color-mix(in srgb, #b45309 16%, transparent) 6px,
+      color-mix(in srgb, #b45309 16%, transparent) 10px,
+      color-mix(in srgb, #d6b892 14%, transparent) 10px,
+      color-mix(in srgb, #d6b892 14%, transparent) 22px
+    );
+}
+
+.sm-pat-carbon-fiber .sm-bg-layer {
+  background-image:
+    linear-gradient(27deg, color-mix(in srgb, var(--sm-text) 16%, transparent) 5px, transparent 5px),
+    linear-gradient(207deg, color-mix(in srgb, var(--sm-text) 10%, transparent) 5px, transparent 5px),
+    linear-gradient(27deg, color-mix(in srgb, var(--sm-text) 12%, transparent) 5px, transparent 5px),
+    linear-gradient(207deg, color-mix(in srgb, var(--sm-text) 6%, transparent) 5px, transparent 5px);
+  background-size: 16px 16px;
+  background-position: 0 4px, 8px 0, 0 8px, 8px 12px;
+}
+
+.sm-pat-houndstooth .sm-bg-layer {
+  background-image:
+    linear-gradient(135deg, color-mix(in srgb, var(--sm-text) 12%, transparent) 25%, transparent 25%),
+    linear-gradient(225deg, color-mix(in srgb, var(--sm-text) 12%, transparent) 25%, transparent 25%),
+    repeating-conic-gradient(color-mix(in srgb, var(--sm-text) 7%, transparent) 0 25%, transparent 0 50%);
+  background-size: 20px 20px;
+}
+
+.sm-pat-tartan-plaid .sm-bg-layer {
+  background-image:
+    linear-gradient(90deg, rgba(220, 38, 38, 0.14) 0 18px, transparent 18px 46px, rgba(22, 101, 52, 0.16) 46px 64px, transparent 64px 80px),
+    linear-gradient(0deg, rgba(220, 38, 38, 0.14) 0 18px, transparent 18px 46px, rgba(22, 101, 52, 0.16) 46px 64px, transparent 64px 80px),
+    repeating-linear-gradient(90deg, transparent 0 38px, rgba(234, 179, 8, 0.22) 38px 40px, transparent 40px 80px);
+  background-size: 80px 80px;
+}
+
+.sm-pat-gingham .sm-bg-layer {
+  background-image:
+    linear-gradient(90deg, color-mix(in srgb, var(--sm-accent) 16%, transparent) 50%, transparent 50%),
+    linear-gradient(0deg, color-mix(in srgb, var(--sm-accent) 16%, transparent) 50%, transparent 50%);
+  background-size: 28px 28px;
+}
+
+.sm-pat-herringbone .sm-bg-layer {
+  background-image:
+    repeating-linear-gradient(45deg, color-mix(in srgb, var(--sm-text) 8%, transparent) 0 4px, transparent 4px 12px),
+    repeating-linear-gradient(-45deg, color-mix(in srgb, var(--sm-accent) 7%, transparent) 0 4px, transparent 4px 12px);
+  background-size: 24px 24px;
+}
+
+.sm-pat-brick-wall .sm-bg-layer {
+  background-image:
+    linear-gradient(335deg, color-mix(in srgb, #b45309 16%, transparent) 23px, transparent 23px),
+    linear-gradient(155deg, color-mix(in srgb, #9a3412 14%, transparent) 23px, transparent 23px),
+    linear-gradient(335deg, color-mix(in srgb, #b45309 12%, transparent) 23px, transparent 23px),
+    linear-gradient(155deg, color-mix(in srgb, #9a3412 10%, transparent) 23px, transparent 23px);
+  background-size: 58px 58px;
+  background-position: 0 2px, 4px 35px, 29px 31px, 34px 6px;
+}
+
+.sm-pat-argyle .sm-bg-layer {
+  background-image:
+    linear-gradient(60deg, color-mix(in srgb, var(--sm-accent) 13%, transparent) 25%, transparent 25%),
+    linear-gradient(120deg, color-mix(in srgb, var(--sm-accent) 13%, transparent) 25%, transparent 25%),
+    linear-gradient(-60deg, color-mix(in srgb, var(--sm-text) 6%, transparent) 25%, transparent 25%);
+  background-size: 44px 76px;
+}
+
+.sm-pat-film-strip .sm-bg-layer {
+  background-image:
+    repeating-linear-gradient(0deg, color-mix(in srgb, var(--sm-text) 24%, transparent) 0 14px, transparent 14px 28px),
+    repeating-linear-gradient(0deg, color-mix(in srgb, var(--sm-text) 24%, transparent) 0 14px, transparent 14px 28px),
+    linear-gradient(90deg, color-mix(in srgb, var(--sm-text) 16%, transparent) 22px, transparent 22px, transparent calc(100% - 22px), color-mix(in srgb, var(--sm-text) 16%, transparent) calc(100% - 22px));
+  background-size: 10px 100%, 10px 100%, 100% 100%;
+  background-position: 6px 0, calc(100% - 6px) 0, 0 0;
+  background-repeat: repeat-y, repeat-y, no-repeat;
+}
+
+.sm-pat-music-staff .sm-bg-layer {
+  background-image: repeating-linear-gradient(
+    0deg,
+    color-mix(in srgb, var(--sm-text) 16%, transparent) 0 1px,
+    transparent 1px 7px,
+    color-mix(in srgb, var(--sm-text) 16%, transparent) 7px 8px,
+    transparent 8px 14px,
+    color-mix(in srgb, var(--sm-text) 16%, transparent) 14px 15px,
+    transparent 15px 21px,
+    color-mix(in srgb, var(--sm-text) 16%, transparent) 21px 22px,
+    transparent 22px 28px,
+    color-mix(in srgb, var(--sm-text) 16%, transparent) 28px 29px,
+    transparent 29px 68px
+  );
+}
+
+.sm-pat-radar-rings .sm-bg-layer {
+  background-image:
+    repeating-radial-gradient(circle at 50% 42%, transparent 0 38px, color-mix(in srgb, var(--fx-c3) 26%, transparent) 38px 39.5px),
+    linear-gradient(90deg, transparent 49.8%, color-mix(in srgb, var(--fx-c3) 18%, transparent) 50%, transparent 50.2%),
+    linear-gradient(0deg, transparent 41.8%, color-mix(in srgb, var(--fx-c3) 18%, transparent) 42%, transparent 42.2%);
+}
+
+.sm-pat-constellation .sm-bg-layer {
+  background-image:
+    radial-gradient(circle at 16% 24%, color-mix(in srgb, var(--fx-c3) 70%, var(--sm-text)) 2px, transparent 2.5px),
+    radial-gradient(circle at 38% 14%, color-mix(in srgb, var(--sm-text) 65%, transparent) 1.6px, transparent 2.1px),
+    radial-gradient(circle at 72% 30%, color-mix(in srgb, var(--fx-c2) 70%, var(--sm-text)) 2px, transparent 2.5px),
+    radial-gradient(circle at 86% 62%, color-mix(in srgb, var(--fx-c4) 68%, var(--sm-text)) 1.8px, transparent 2.2px),
+    linear-gradient(155deg, transparent 20%, color-mix(in srgb, var(--fx-c3) 22%, transparent) 20.3%, transparent 20.6%),
+    linear-gradient(28deg, transparent 58%, color-mix(in srgb, var(--fx-c4) 20%, transparent) 58.3%, transparent 58.6%);
+  background-size: 220px 180px;
+}
+
+.sm-pat-rain-streaks .sm-bg-layer {
+  background-image:
+    repeating-linear-gradient(108deg, transparent 0 18px, color-mix(in srgb, var(--fx-c4) 22%, transparent) 18px 19px, transparent 19px 44px),
+    repeating-linear-gradient(108deg, transparent 0 32px, color-mix(in srgb, var(--sm-text) 12%, transparent) 32px 33px, transparent 33px 70px);
+  background-size: 180px 180px, 240px 240px;
+}
+
+.sm-pat-water-caustics .sm-bg-layer {
+  background-image:
+    radial-gradient(ellipse 140px 80px at 22% 32%, color-mix(in srgb, #67e8f9 28%, transparent), transparent 68%),
+    radial-gradient(ellipse 160px 90px at 78% 28%, color-mix(in srgb, #ffffff 30%, transparent), transparent 68%),
+    repeating-radial-gradient(circle at 50% 60%, transparent 0 24px, color-mix(in srgb, #38bdf8 18%, transparent) 24px 26px);
+}
+
+.sm-pat-stained-glass .sm-bg-layer {
+  background-image:
+    conic-gradient(from 45deg at 50% 50%, color-mix(in srgb, #ec4899 18%, transparent) 0 90deg, color-mix(in srgb, #3b82f6 18%, transparent) 90deg 180deg, color-mix(in srgb, #facc15 18%, transparent) 180deg 270deg, color-mix(in srgb, #10b981 18%, transparent) 270deg),
+    linear-gradient(90deg, color-mix(in srgb, var(--sm-text) 18%, transparent) 1px, transparent 1px),
+    linear-gradient(0deg, color-mix(in srgb, var(--sm-text) 18%, transparent) 1px, transparent 1px);
+  background-size: 96px 96px, 48px 48px, 48px 48px;
+}
+
+.sm-pat-corkboard .sm-bg-layer {
+  background-color: color-mix(in srgb, #c89660 22%, transparent);
+  background-image:
+    radial-gradient(color-mix(in srgb, #78350f 18%, transparent) 1px, transparent 1.5px),
+    radial-gradient(color-mix(in srgb, #fef3c7 28%, transparent) 0.9px, transparent 1.3px);
+  background-size: 11px 11px, 15px 15px;
+  background-position: 0 0, 5px 7px;
+}
+
+.sm-pat-denim-weave .sm-bg-layer {
+  background-image:
+    repeating-linear-gradient(-45deg, color-mix(in srgb, #1e3a8a 16%, transparent) 0 2px, transparent 2px 5px),
+    repeating-linear-gradient(45deg, color-mix(in srgb, #3b82f6 10%, transparent) 0 1px, transparent 1px 4px);
+}
+
+.sm-pat-linen-fabric .sm-bg-layer {
+  background-image:
+    repeating-linear-gradient(0deg, color-mix(in srgb, var(--sm-text) 6%, transparent) 0 1px, transparent 1px 4px),
+    repeating-linear-gradient(90deg, color-mix(in srgb, var(--sm-text) 6%, transparent) 0 1px, transparent 1px 4px);
+}
+
+.sm-pat-ledger-book .sm-bg-layer {
+  background-image:
+    linear-gradient(90deg, transparent 52px, rgba(239, 68, 68, 0.36) 52px 54px, transparent 54px 58px, rgba(239, 68, 68, 0.24) 58px 59px, transparent 59px),
+    repeating-linear-gradient(0deg, transparent 0 23px, color-mix(in srgb, #3b82f6 18%, transparent) 23px 24px);
+}
+
+.sm-pat-perspective-floor .sm-bg-layer {
+  background-image:
+    linear-gradient(180deg, transparent 58%, color-mix(in srgb, var(--sm-bg) 40%, transparent) 58%),
+    repeating-conic-gradient(color-mix(in srgb, var(--sm-text) 16%, transparent) 0 25%, transparent 0 50%);
+  background-size: 100% 100%, 36px 24px;
+  background-position: 0 0, 0 100%;
+  background-repeat: no-repeat, repeat-x;
+}
+
+.sm-pat-optical-circles .sm-bg-layer {
+  background-image: repeating-radial-gradient(
+    circle at 50% 50%,
+    transparent 0 12px,
+    color-mix(in srgb, var(--sm-text) 11%, transparent) 12px 20px
+  );
+}
+
+.sm-pat-diagonal-checker .sm-bg-layer {
+  background-image:
+    linear-gradient(135deg, color-mix(in srgb, var(--sm-text) 9%, transparent) 25%, transparent 25%),
+    linear-gradient(315deg, color-mix(in srgb, var(--sm-text) 9%, transparent) 25%, transparent 25%);
+  background-size: 32px 32px;
+}
+
+.sm-pat-swiss-cross .sm-bg-layer {
+  background-image:
+    linear-gradient(90deg, transparent 15px, color-mix(in srgb, #dc2626 24%, transparent) 15px 19px, transparent 19px),
+    linear-gradient(0deg, transparent 15px, color-mix(in srgb, #dc2626 24%, transparent) 15px 19px, transparent 19px);
+  background-size: 34px 34px;
+  mask-image: radial-gradient(circle at 17px 17px, #000 0 9px, transparent 9.5px);
+  -webkit-mask-image: radial-gradient(circle at 17px 17px, #000 0 9px, transparent 9.5px);
+  mask-size: 34px 34px;
+  -webkit-mask-size: 34px 34px;
+}
+
+.sm-pat-plus-grid .sm-bg-layer {
+  background-image:
+    linear-gradient(90deg, transparent 19px, color-mix(in srgb, var(--sm-accent) 34%, transparent) 19px 21px, transparent 21px),
+    linear-gradient(0deg, transparent 19px, color-mix(in srgb, var(--sm-accent) 34%, transparent) 19px 21px, transparent 21px);
+  background-size: 40px 40px;
+  mask-image: radial-gradient(circle at 20px 20px, #000 0 6px, transparent 6.5px);
+  -webkit-mask-image: radial-gradient(circle at 20px 20px, #000 0 6px, transparent 6.5px);
+  mask-size: 40px 40px;
+  -webkit-mask-size: 40px 40px;
+}
+
+.sm-pat-diagonal-dots .sm-bg-layer {
+  background-image:
+    radial-gradient(color-mix(in srgb, var(--sm-accent) 26%, transparent) 2px, transparent 2.4px),
+    radial-gradient(color-mix(in srgb, var(--sm-accent) 20%, transparent) 2px, transparent 2.4px);
+  background-size: 24px 24px;
+  background-position: 0 0, 12px 12px;
+}
+
+.sm-pat-retro-stripes-70s .sm-bg-layer {
+  background-image: repeating-linear-gradient(
+    125deg,
+    color-mix(in srgb, #f59e0b 20%, transparent) 0 18px,
+    color-mix(in srgb, #ea580c 20%, transparent) 18px 36px,
+    color-mix(in srgb, #b45309 18%, transparent) 36px 54px,
+    transparent 54px 96px
+  );
+}
+
+.sm-pat-sun-rays-warm .sm-bg-layer {
+  background-image: repeating-conic-gradient(
+    from 110deg at 0% 0%,
+    color-mix(in srgb, #fbbf24 22%, transparent) 0 10deg,
+    transparent 10deg 22deg
+  );
+}
+
+/* --- 10.2 Neue Leuchteffekte & Atmosphären (24) --- */
+
+@keyframes sm-lightning-pulse {
+  0%, 88%, 100% { opacity: 0.14; }
+  90% { opacity: 0.85; }
+  93% { opacity: 0.25; }
+  95% { opacity: 0.72; }
+}
+
+@keyframes sm-lava-drift {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  50% { transform: translate(5%, -4%) scale(1.09); }
+}
+
+@keyframes sm-vhs-band {
+  0% { transform: translateY(-20%); opacity: 0.28; }
+  50% { opacity: 0.42; }
+  100% { transform: translateY(120%); opacity: 0.2; }
+}
+
+@keyframes sm-candle-warm {
+  0%, 100% { opacity: 0.55; }
+  28% { opacity: 0.78; }
+  56% { opacity: 0.48; }
+  78% { opacity: 0.72; }
+}
+
+@keyframes sm-electric-cycle {
+  0%, 100% { box-shadow: 0 0 0 1.5px var(--fx-c3), 0 0 16px color-mix(in srgb, var(--fx-c3) 45%, transparent); }
+  50% { box-shadow: 0 0 0 1.5px var(--fx-c1), 0 0 22px color-mix(in srgb, var(--fx-c1) 52%, transparent); }
+}
+
+.sm-fx-vignette-cinema .sm-fx-layer {
+  background: radial-gradient(ellipse 72% 72% at 50% 45%, transparent 45%, rgba(2, 6, 23, 0.42) 100%);
+}
+
+.sm-fx-chromatic-edge .sm-card,
+.sm-fx-chromatic-edge .sm-nav {
+  box-shadow:
+    -2px 0 0 rgba(236, 72, 153, 0.55),
+    2px 0 0 rgba(34, 211, 238, 0.55),
+    var(--sm-shadow);
+}
+.sm-fx-chromatic-edge .sm-headline {
+  text-shadow: -1.5px 0 0 rgba(236, 72, 153, 0.52), 1.5px 0 0 rgba(34, 211, 238, 0.52);
+}
+
+.sm-fx-god-rays .sm-fx-layer {
+  background:
+    linear-gradient(118deg, color-mix(in srgb, #fef08a 28%, rgba(255, 255, 255, 0.34)) 0%, transparent 32%),
+    linear-gradient(132deg, transparent 22%, color-mix(in srgb, #fef3c7 22%, transparent) 38%, transparent 56%),
+    linear-gradient(108deg, transparent 48%, color-mix(in srgb, #ffffff 18%, transparent) 62%, transparent 78%);
+}
+
+.sm-fx-sunset-horizon .sm-fx-layer {
+  background: linear-gradient(
+    to top,
+    color-mix(in srgb, #f97316 32%, transparent) 0%,
+    color-mix(in srgb, #ec4899 18%, transparent) 28%,
+    transparent 62%
+  );
+}
+
+.sm-fx-lightning-glow .sm-fx-layer {
+  background:
+    radial-gradient(ellipse 65% 45% at 72% 14%, color-mix(in srgb, #38bdf8 48%, #ffffff), transparent 68%),
+    linear-gradient(125deg, transparent 42%, rgba(224, 242, 254, 0.25) 49%, transparent 54%);
+  animation: sm-lightning-pulse 6.5s ease-in-out infinite;
+}
+
+.sm-fx-lava-ambient .sm-fx-layer {
+  background:
+    radial-gradient(circle 220px at 22% 28%, color-mix(in srgb, #f97316 38%, transparent), transparent 68%),
+    radial-gradient(circle 240px at 78% 72%, color-mix(in srgb, #ec4899 36%, transparent), transparent 70%),
+    radial-gradient(circle 180px at 54% 48%, color-mix(in srgb, var(--fx-c2) 28%, transparent), transparent 68%);
+  animation: sm-lava-drift 11s ease-in-out infinite;
+}
+
+.sm-fx-rainbow-border-pulse::after {
+  content: "";
+  position: absolute;
+  inset: 6px;
+  border-radius: inherit;
+  border: 2px solid transparent;
+  background: linear-gradient(120deg, var(--fx-c1), var(--fx-c2), var(--fx-c3), var(--fx-c4), var(--fx-c1)) border-box;
+  background-size: 280% 280%;
+  -webkit-mask: linear-gradient(#000 0 0) padding-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+  z-index: 6;
+  animation: sm-rgb-flow-anim 5.5s linear infinite;
+}
+
+.sm-fx-prism-refraction .sm-fx-layer {
+  background: linear-gradient(
+    118deg,
+    transparent 24%,
+    rgba(244, 114, 182, 0.16) 36%,
+    rgba(250, 204, 21, 0.16) 44%,
+    rgba(74, 222, 128, 0.14) 52%,
+    rgba(56, 189, 248, 0.18) 60%,
+    transparent 74%
+  );
+}
+
+.sm-fx-film-grain-animated .sm-fx-layer {
+  background-image:
+    repeating-radial-gradient(circle at 17% 32%, rgba(255, 255, 255, 0.08) 0 1px, rgba(0, 0, 0, 0.06) 1px 2px),
+    repeating-radial-gradient(circle at 73% 68%, rgba(0, 0, 0, 0.05) 0 1px, transparent 1px 3px);
+  background-size: 26px 26px, 19px 19px;
+}
+
+.sm-fx-vhs-tracking::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 22px;
+  background: linear-gradient(
+    180deg,
+    transparent,
+    rgba(255, 255, 255, 0.22) 38%,
+    rgba(236, 72, 153, 0.16) 62%,
+    transparent
+  );
+  pointer-events: none;
+  z-index: 12;
+  animation: sm-vhs-band 6s linear infinite;
+}
+
+.sm-fx-matrix-rain-tint .sm-fx-layer {
+  background-image:
+    repeating-linear-gradient(90deg, transparent 0 18px, rgba(34, 197, 94, 0.16) 18px 20px, transparent 20px 36px),
+    linear-gradient(180deg, rgba(22, 163, 74, 0.14), transparent 55%, rgba(22, 163, 74, 0.08));
+}
+
+.sm-fx-nebula-cosmos .sm-fx-layer {
+  background:
+    radial-gradient(ellipse 58% 42% at 22% 28%, rgba(168, 85, 247, 0.36), transparent 68%),
+    radial-gradient(ellipse 52% 45% at 82% 26%, rgba(6, 182, 212, 0.32), transparent 70%),
+    radial-gradient(ellipse 60% 38% at 52% 84%, rgba(236, 72, 153, 0.24), transparent 72%);
+}
+
+.sm-fx-underwater-rays .sm-fx-layer {
+  background:
+    linear-gradient(158deg, rgba(103, 232, 249, 0.32) 0%, transparent 48%),
+    linear-gradient(132deg, transparent 15%, rgba(34, 211, 238, 0.2) 32%, transparent 55%),
+    linear-gradient(to top, rgba(8, 47, 73, 0.32), transparent 45%);
+}
+
+.sm-fx-candle-flicker .sm-fx-layer {
+  background: radial-gradient(ellipse 70% 55% at 50% 62%, rgba(251, 191, 36, 0.26), rgba(217, 119, 6, 0.12) 48%, transparent 78%);
+  animation: sm-candle-warm 3.2s ease-in-out infinite;
+}
+
+.sm-fx-eclipse-halo .sm-fx-layer {
+  background:
+    radial-gradient(circle at 50% 24%, transparent 72px, rgba(245, 158, 11, 0.42) 86px, rgba(251, 191, 36, 0.14) 118px, transparent 175px);
+}
+
+.sm-fx-disco-balls .sm-fx-layer {
+  background-image:
+    radial-gradient(circle at 18% 22%, rgba(244, 114, 182, 0.34) 0 18px, transparent 42px),
+    radial-gradient(circle at 78% 18%, rgba(56, 189, 248, 0.32) 0 22px, transparent 48px),
+    radial-gradient(circle at 46% 68%, rgba(250, 204, 21, 0.26) 0 16px, transparent 42px),
+    radial-gradient(circle at 86% 80%, rgba(168, 85, 247, 0.3) 0 20px, transparent 46px);
+}
+
+.sm-fx-laser-beams .sm-fx-layer {
+  background:
+    linear-gradient(38deg, transparent 45%, color-mix(in srgb, var(--fx-c3) 34%, transparent) 48%, transparent 51%),
+    linear-gradient(-38deg, transparent 45%, color-mix(in srgb, var(--fx-c1) 34%, transparent) 48%, transparent 51%),
+    linear-gradient(12deg, transparent 62%, color-mix(in srgb, var(--fx-c4) 22%, transparent) 64%, transparent 66%);
+}
+
+.sm-fx-tv-bloom .sm-headline,
+.sm-fx-tv-bloom .sm-brand,
+.sm-fx-tv-bloom .sm-stat-value {
+  text-shadow: 0 0 10px color-mix(in srgb, var(--sm-text) 32%, transparent), 0 0 22px color-mix(in srgb, var(--fx-c3) 30%, transparent);
+}
+
+.sm-fx-duotone-split .sm-fx-layer {
+  background:
+    radial-gradient(circle at 0% 45%, color-mix(in srgb, var(--fx-c1) 34%, transparent), transparent 52%),
+    radial-gradient(circle at 100% 55%, color-mix(in srgb, var(--fx-c4) 34%, transparent), transparent 52%);
+}
+
+.sm-fx-corner-brackets .sm-card {
+  background-image:
+    linear-gradient(var(--sm-accent), var(--sm-accent)),
+    linear-gradient(var(--sm-accent), var(--sm-accent)),
+    linear-gradient(var(--sm-accent), var(--sm-accent)),
+    linear-gradient(var(--sm-accent), var(--sm-accent)),
+    linear-gradient(var(--sm-accent), var(--sm-accent)),
+    linear-gradient(var(--sm-accent), var(--sm-accent)),
+    linear-gradient(var(--sm-accent), var(--sm-accent)),
+    linear-gradient(var(--sm-accent), var(--sm-accent));
+  background-size: 14px 2px, 2px 14px, 14px 2px, 2px 14px, 14px 2px, 2px 14px, 14px 2px, 2px 14px;
+  background-position: top left, top left, top right, top right, bottom left, bottom left, bottom right, bottom right;
+  background-repeat: no-repeat;
+}
+
+.sm-fx-electric-border .sm-card,
+.sm-fx-electric-border .sm-nav {
+  border-color: var(--fx-c3);
+  animation: sm-electric-cycle 2.8s ease-in-out infinite;
+}
+
+.sm-fx-soft-aura-bottom .sm-fx-layer {
+  background: radial-gradient(ellipse 85% 44% at 50% 102%, color-mix(in srgb, var(--fx-c4) 38%, transparent), color-mix(in srgb, var(--fx-c1) 18%, transparent) 44%, transparent 78%);
+}
+
+.sm-fx-cyber-grid-glow .sm-fx-layer {
+  background-image:
+    linear-gradient(to top, color-mix(in srgb, var(--fx-c1) 34%, transparent) 0%, transparent 45%),
+    repeating-linear-gradient(90deg, transparent 0 38px, color-mix(in srgb, var(--fx-c1) 24%, transparent) 38px 39px),
+    repeating-linear-gradient(0deg, transparent 0 26px, color-mix(in srgb, var(--fx-c4) 22%, transparent) 26px 27px);
+}
+
+.sm-fx-golden-hour .sm-fx-layer {
+  background:
+    linear-gradient(135deg, rgba(254, 243, 199, 0.34) 0%, rgba(251, 191, 36, 0.16) 45%, rgba(249, 115, 22, 0.16) 100%);
+}
+
+/* --- 10.3 Neue Glas- & Material-Oberflächen (20) --- */
+
+.sm-surf-acrylic-clear .sm-card,
+.sm-surf-acrylic-clear .sm-nav {
+  background: color-mix(in srgb, var(--sm-surface) 62%, transparent);
+  backdrop-filter: blur(8px) saturate(140%);
+  -webkit-backdrop-filter: blur(8px) saturate(140%);
+  border: 1.5px solid color-mix(in srgb, #ffffff 78%, var(--sm-border));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72), 0 12px 26px rgba(15, 23, 42, 0.08);
+}
+
+.sm-surf-smoked-glass .sm-card,
+.sm-surf-smoked-glass .sm-nav {
+  background: rgba(15, 23, 42, 0.78);
+  color: #f1f5f9;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-color: rgba(255, 255, 255, 0.18);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 18px 34px rgba(0, 0, 0, 0.32);
+}
+.sm-surf-smoked-glass .sm-card .sm-muted,
+.sm-surf-smoked-glass .sm-card .sm-stat-value,
+.sm-surf-smoked-glass .sm-nav a {
+  color: #e2e8f0;
+}
+
+.sm-surf-stained-acrylic .sm-card,
+.sm-surf-stained-acrylic .sm-nav {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--sm-accent) 18%, var(--sm-surface)), color-mix(in srgb, var(--fx-c4) 14%, var(--sm-surface)));
+  border-color: color-mix(in srgb, var(--sm-accent) 44%, var(--sm-border));
+}
+
+.sm-surf-gold-foil .sm-card,
+.sm-surf-gold-foil .sm-nav {
+  background: linear-gradient(135deg, #fef9c3 0%, #f5d061 32%, #fef3c7 62%, #eab308 100%);
+  color: #422006;
+  border-color: #b45309;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 10px 24px rgba(180, 83, 9, 0.22);
+}
+.sm-surf-gold-foil .sm-card .sm-muted,
+.sm-surf-gold-foil .sm-card .sm-stat-value {
+  color: #5c2e0a;
+}
+
+.sm-surf-rose-gold .sm-card,
+.sm-surf-rose-gold .sm-nav {
+  background: linear-gradient(135deg, #fff1f2 0%, #fecdd3 42%, #ffe4e6 70%, #fda4af 100%);
+  color: #4c0519;
+  border-color: #fb7185;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.82), 0 10px 24px rgba(190, 18, 60, 0.14);
+}
+.sm-surf-rose-gold .sm-card .sm-muted,
+.sm-surf-rose-gold .sm-card .sm-stat-value {
+  color: #881337;
+}
+
+.sm-surf-copper-patina .sm-card,
+.sm-surf-copper-patina .sm-nav {
+  background: linear-gradient(135deg, #431407 0%, #7c2d12 48%, #115e59 100%);
+  color: #ffedd5;
+  border-color: #2dd4bf;
+}
+.sm-surf-copper-patina .sm-card .sm-muted,
+.sm-surf-copper-patina .sm-card .sm-stat-value {
+  color: #fed7aa;
+}
+
+.sm-surf-titanium .sm-card,
+.sm-surf-titanium .sm-nav {
+  background: linear-gradient(145deg, #334155 0%, #1e293b 52%, #0f172a 100%);
+  color: #f8fafc;
+  border-color: #64748b;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 14px 30px rgba(2, 6, 23, 0.34);
+}
+.sm-surf-titanium .sm-card .sm-muted,
+.sm-surf-titanium .sm-card .sm-stat-value {
+  color: #cbd5e1;
+}
+
+.sm-surf-obsidian .sm-card,
+.sm-surf-obsidian .sm-nav {
+  background: linear-gradient(160deg, #18181b 0%, #09090b 68%, #18181b 100%);
+  color: #fafafa;
+  border-color: #3f3f46;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 18px 38px rgba(0, 0, 0, 0.52);
+}
+.sm-surf-obsidian .sm-card .sm-muted,
+.sm-surf-obsidian .sm-card .sm-stat-value {
+  color: #d4d4d8;
+}
+
+.sm-surf-pearl .sm-card,
+.sm-surf-pearl .sm-nav {
+  background: linear-gradient(135deg, #ffffff 0%, #fdf2f8 36%, #f0f9ff 72%, #fefce8 100%);
+  color: #1e293b;
+  border-color: rgba(255, 255, 255, 0.9);
+  box-shadow: inset 0 1px 2px #ffffff, 0 10px 26px rgba(100, 116, 139, 0.12);
+}
+.sm-surf-pearl .sm-card .sm-muted {
+  color: #475569;
+}
+
+.sm-surf-terrazzo-card .sm-card {
+  background-color: #faf7f2;
+  color: #1c1917;
+  background-image:
+    radial-gradient(#e11d48 2px, transparent 2.4px),
+    radial-gradient(#0284c7 2px, transparent 2.4px),
+    radial-gradient(#d97706 1.8px, transparent 2.2px);
+  background-size: 38px 38px, 46px 46px, 54px 54px;
+  background-position: 6px 8px, 24px 18px, 14px 32px;
+}
+.sm-surf-terrazzo-card .sm-card .sm-muted {
+  color: #57534e;
+}
+
+.sm-surf-kraft-paper .sm-card,
+.sm-surf-kraft-paper .sm-nav {
+  background: #dfc7a7;
+  color: #3b2314;
+  border-color: #a6825b;
+  box-shadow: inset 0 0 16px rgba(120, 74, 34, 0.14), 0 4px 0 rgba(92, 58, 28, 0.22);
+}
+.sm-surf-kraft-paper .sm-card .sm-muted,
+.sm-surf-kraft-paper .sm-card .sm-stat-value {
+  color: #5c3a21;
+}
+
+.sm-surf-parchment .sm-card,
+.sm-surf-parchment .sm-nav {
+  background: radial-gradient(circle at 50% 45%, #fefaf0 48%, #e4cfa8 100%);
+  color: #3b2314;
+  border-color: #b79663;
+  box-shadow: inset 0 0 22px rgba(146, 94, 42, 0.16), 0 6px 18px rgba(67, 40, 24, 0.14);
+}
+.sm-surf-parchment .sm-card .sm-muted,
+.sm-surf-parchment .sm-card .sm-stat-value {
+  color: #5f3e24;
+}
+
+.sm-surf-chalkboard .sm-card,
+.sm-surf-chalkboard .sm-nav {
+  background: radial-gradient(circle at 30% 25%, #26483b, #1a332a 85%);
+  color: #f1f5f9;
+  border: 2px solid #9c6644;
+  box-shadow: inset 0 0 24px rgba(0, 0, 0, 0.28);
+}
+.sm-surf-chalkboard .sm-card .sm-muted,
+.sm-surf-chalkboard .sm-card .sm-stat-value {
+  color: #cbd5e1;
+}
+
+.sm-surf-whiteboard .sm-card,
+.sm-surf-whiteboard .sm-nav {
+  background: linear-gradient(135deg, #ffffff 0%, #f1f5f9 50%, #ffffff 100%);
+  color: #0f172a;
+  border: 2px solid #94a3b8;
+  box-shadow: inset 0 2px 0 #ffffff, 0 8px 18px rgba(15, 23, 42, 0.08);
+}
+.sm-surf-whiteboard .sm-card .sm-muted {
+  color: #475569;
+}
+
+.sm-surf-fabric-felt .sm-card,
+.sm-surf-fabric-felt .sm-nav {
+  background-color: #e2e8f0;
+  color: #1e293b;
+  background-image: radial-gradient(rgba(71, 85, 105, 0.1) 0.8px, transparent 1px);
+  background-size: 6px 6px;
+  border: 1.5px dashed #64748b;
+  box-shadow: inset 0 2px 8px rgba(15, 23, 42, 0.08);
+}
+.sm-surf-fabric-felt .sm-card .sm-muted {
+  color: #475569;
+}
+
+.sm-surf-embossed-leather .sm-card,
+.sm-surf-embossed-leather .sm-nav {
+  background: linear-gradient(145deg, #52301f, #3a2013);
+  color: #fef3c7;
+  border: 1.5px dashed #d6a877;
+  box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.35), 0 12px 24px rgba(0, 0, 0, 0.3);
+}
+.sm-surf-embossed-leather .sm-card .sm-muted,
+.sm-surf-embossed-leather .sm-card .sm-stat-value {
+  color: #fde68a;
+}
+
+.sm-surf-clay-3d .sm-card,
+.sm-surf-clay-3d .sm-nav,
+.sm-surf-clay-3d .sm-btn-primary {
+  border-radius: 26px;
+  border-color: rgba(255, 255, 255, 0.72);
+  box-shadow:
+    inset -6px -6px 14px rgba(15, 23, 42, 0.1),
+    inset 6px 6px 14px rgba(255, 255, 255, 0.65),
+    0 18px 34px rgba(15, 23, 42, 0.16);
+}
+
+.sm-surf-sticky-note .sm-card {
+  background: linear-gradient(180deg, #fef08a 0%, #fde047 100%);
+  color: #422006;
+  border-color: #eab308;
+  border-radius: 2px 2px 18px 2px;
+  box-shadow: 0 12px 16px -8px rgba(66, 32, 6, 0.3);
+}
+.sm-surf-sticky-note .sm-card .sm-muted,
+.sm-surf-sticky-note .sm-card .sm-stat-value {
+  color: #713f12;
+}
+
+.sm-surf-ribbon-gloss .sm-card,
+.sm-surf-ribbon-gloss .sm-nav {
+  background-image: linear-gradient(128deg, color-mix(in srgb, var(--sm-surface) 92%, transparent) 0%, color-mix(in srgb, #ffffff 42%, var(--sm-surface)) 46%, color-mix(in srgb, var(--sm-surface) 96%, transparent) 54%, color-mix(in srgb, var(--sm-surface) 88%, var(--sm-accent) 12%) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), var(--sm-shadow);
+}
+
+.sm-surf-crystal-prism .sm-card,
+.sm-surf-crystal-prism .sm-nav {
+  background-image: conic-gradient(from 40deg at 30% 25%, rgba(224, 242, 254, 0.42), rgba(255, 255, 255, 0.55), rgba(240, 249, 255, 0.32), rgba(186, 230, 253, 0.44), rgba(224, 242, 254, 0.42));
+  border-color: #7dd3fc;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.72), 0 14px 28px rgba(14, 165, 233, 0.14);
+}
+
+/* --- 10.4 Neue Stil-Epochen & Designrichtungen (36) --- */
+
+.sm-era-swiss-grid {
+  --sm-bg: #ffffff;
+  --sm-surface: #ffffff;
+  --sm-text: #09090b;
+  --sm-muted: #52525b;
+  --sm-border: #09090b;
+  --sm-border-width: 1.5px;
+  --sm-border-radius: 0px;
+  --sm-btn-radius: 0px;
+  --sm-accent: #dc2626;
+  --sm-accent-text: #ffffff;
+  --sm-shadow: none;
+}
+
+.sm-era-linear-dark {
+  --sm-bg: #0b0c10;
+  --sm-surface: #13151c;
+  --sm-text: #f4f4f5;
+  --sm-muted: #a1a1aa;
+  --sm-border: rgba(255, 255, 255, 0.12);
+  --sm-border-radius: 10px;
+  --sm-accent: #6366f1;
+  --sm-accent-text: #ffffff;
+  --sm-shadow: 0 12px 32px rgba(0, 0, 0, 0.48);
+}
+
+.sm-era-notion-paper {
+  --sm-bg: #fffefe;
+  --sm-surface: #faf9f6;
+  --sm-text: #37352f;
+  --sm-muted: #787774;
+  --sm-border: #e7e5e4;
+  --sm-border-radius: 6px;
+  --sm-accent: #37352f;
+  --sm-accent-text: #ffffff;
+  --sm-shadow: none;
+}
+
+.sm-era-vercel-mono {
+  --sm-bg: #000000;
+  --sm-surface: #0a0a0a;
+  --sm-text: #fafafa;
+  --sm-muted: #a1a1aa;
+  --sm-border: #27272a;
+  --sm-border-radius: 6px;
+  --sm-btn-radius: 6px;
+  --sm-accent: #ffffff;
+  --sm-accent-text: #000000;
+  --sm-shadow: none;
+}
+
+.sm-era-stripe-aurora {
+  --sm-bg: #f6f9fc;
+  --sm-bg-image: linear-gradient(155deg, #635bff22 0%, #00d4ff1c 38%, #f6f9fc 65%);
+  --sm-surface: #ffffff;
+  --sm-text: #0a2540;
+  --sm-muted: #425466;
+  --sm-border: rgba(10, 37, 64, 0.1);
+  --sm-border-radius: 12px;
+  --sm-accent: #635bff;
+  --sm-accent-text: #ffffff;
+  --sm-shadow: 0 14px 30px rgba(50, 50, 93, 0.1), 0 4px 10px rgba(0, 0, 0, 0.05);
+}
+
+.sm-era-material-you {
+  --sm-bg: #fef7ff;
+  --sm-surface: #f3edf7;
+  --sm-text: #1d1b20;
+  --sm-muted: #49454f;
+  --sm-border: #cac4d0;
+  --sm-border-radius: 26px;
+  --sm-btn-radius: 9999px;
+  --sm-accent: #6750a4;
+  --sm-accent-text: #ffffff;
+  --sm-shadow: none;
+}
+
+.sm-era-metro-tiles {
+  --sm-bg: #f1f5f9;
+  --sm-surface: #ffffff;
+  --sm-text: #0f172a;
+  --sm-muted: #334155;
+  --sm-border: #0284c7;
+  --sm-border-width: 2px;
+  --sm-border-radius: 0px;
+  --sm-btn-radius: 0px;
+  --sm-accent: #0284c7;
+  --sm-accent-text: #ffffff;
+  --sm-shadow: none;
+}
+
+.sm-era-nordic-tech {
+  --sm-bg: #eceef0;
+  --sm-surface: #f7f8f9;
+  --sm-text: #18181b;
+  --sm-muted: #52525b;
+  --sm-border: #c4c8cd;
+  --sm-border-radius: 4px;
+  --sm-accent: #ea580c;
+  --sm-accent-text: #ffffff;
+  --sm-shadow: inset 0 1px 0 #ffffff;
+}
+
+.sm-era-muji-calm {
+  --sm-bg: #f7f5f0;
+  --sm-surface: #fcfbf8;
+  --sm-text: #443e36;
+  --sm-muted: #78716c;
+  --sm-border: #ddd6ca;
+  --sm-border-radius: 2px;
+  --sm-accent: #7f1d1d;
+  --sm-accent-text: #fafaf9;
+  --sm-shadow: none;
+}
+
+.sm-era-architect-studio {
+  --sm-bg: #f4f4f2;
+  --sm-surface: #f9f9f7;
+  --sm-text: #18181b;
+  --sm-muted: #52525b;
+  --sm-border: #27272a;
+  --sm-border-width: 1px;
+  --sm-border-radius: 0px;
+  --sm-btn-radius: 0px;
+  --sm-accent: #18181b;
+  --sm-accent-text: #f4f4f2;
+  --sm-shadow: none;
+}
+
+.sm-era-museum-catalog {
+  --sm-bg: #fcfbfa;
+  --sm-surface: #ffffff;
+  --sm-text: #1c1917;
+  --sm-muted: #57534e;
+  --sm-border: #d6d3d1;
+  --sm-border-radius: 0px;
+  --sm-accent: #292524;
+  --sm-accent-text: #ffffff;
+  --sm-font-display: "Fraunces", Georgia, serif;
+  --sm-shadow: none;
+}
+
+.sm-era-newspaper-broadsheet {
+  --sm-bg: #f6f3ec;
+  --sm-surface: #fbf9f4;
+  --sm-text: #1c1917;
+  --sm-muted: #44403c;
+  --sm-border: #1c1917;
+  --sm-border-width: 1.5px;
+  --sm-border-radius: 0px;
+  --sm-btn-radius: 0px;
+  --sm-accent: #1c1917;
+  --sm-accent-text: #f6f3ec;
+  --sm-font-display: "Fraunces", Georgia, serif;
+  --sm-shadow: none;
+}
+
+.sm-era-frutiger-aero {
+  --sm-bg: #e0f2fe;
+  --sm-bg-image: linear-gradient(180deg, #bae6fd 0%, #e0f2fe 46%, #dcfce7 100%);
+  --sm-surface: rgba(255, 255, 255, 0.78);
+  --sm-text: #0c4a6e;
+  --sm-muted: #0369a1;
+  --sm-border: rgba(255, 255, 255, 0.9);
+  --sm-border-radius: 16px;
+  --sm-btn-radius: 9999px;
+  --sm-accent: #16a34a;
+  --sm-accent-text: #ffffff;
+  --sm-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 10px 24px rgba(14, 165, 233, 0.18);
+}
+
+.sm-era-win95 {
+  --sm-bg: #008080;
+  --sm-surface: #c0c0c0;
+  --sm-text: #000000;
+  --sm-muted: #222222;
+  --sm-border: #808080;
+  --sm-border-width: 2px;
+  --sm-border-radius: 0px;
+  --sm-btn-radius: 0px;
+  --sm-accent: #000080;
+  --sm-accent-text: #ffffff;
+  --sm-shadow: inset 2px 2px 0 #ffffff, inset -2px -2px 0 #404040;
+}
+.sm-era-win95 .sm-card,
+.sm-era-win95 .sm-nav {
+  border-color: #dfdfdf #404040 #404040 #dfdfdf;
+}
+
+.sm-era-aqua-mac {
+  --sm-bg: #eff6ff;
+  --sm-bg-image: repeating-linear-gradient(0deg, #eff6ff 0 2px, #e2e8f0 2px 4px);
+  --sm-surface: rgba(255, 255, 255, 0.9);
+  --sm-text: #0f172a;
+  --sm-muted: #475569;
+  --sm-border: #93c5fd;
+  --sm-border-radius: 12px;
+  --sm-btn-radius: 9999px;
+  --sm-accent: #2563eb;
+  --sm-accent-text: #ffffff;
+  --sm-shadow: inset 0 1px 0 #ffffff, 0 8px 20px rgba(37, 99, 235, 0.16);
+}
+
+.sm-era-geocities-fun {
+  --sm-bg: #1e1b4b;
+  --sm-surface: #0f172a;
+  --sm-text: #fde047;
+  --sm-muted: #67e8f9;
+  --sm-border: #ec4899;
+  --sm-border-width: 3px;
+  --sm-border-style: dashed;
+  --sm-border-radius: 4px;
+  --sm-accent: #22c55e;
+  --sm-accent-text: #052e16;
+}
+
+.sm-era-art-deco {
+  --sm-bg: #0f172a;
+  --sm-surface: #162038;
+  --sm-text: #fef3c7;
+  --sm-muted: #fcd34d;
+  --sm-border: #eab308;
+  --sm-border-width: 2px;
+  --sm-border-style: double;
+  --sm-border-radius: 0px;
+  --sm-accent: #eab308;
+  --sm-accent-text: #0f172a;
+  --sm-font-display: "Fraunces", Georgia, serif;
+}
+
+.sm-era-midcentury {
+  --sm-bg: #f6f1e6;
+  --sm-surface: #fffdf8;
+  --sm-text: #27221d;
+  --sm-muted: #5c5145;
+  --sm-border: #0f766e;
+  --sm-border-radius: 18px 4px 18px 4px;
+  --sm-accent: #d97706;
+  --sm-accent-text: #ffffff;
+}
+
+.sm-era-memphis-80s {
+  --sm-bg: #fef9c3;
+  --sm-surface: #ffffff;
+  --sm-text: #09090b;
+  --sm-muted: #3f3f46;
+  --sm-border: #09090b;
+  --sm-border-width: 2.5px;
+  --sm-border-radius: 6px;
+  --sm-accent: #ec4899;
+  --sm-accent-text: #ffffff;
+  --sm-shadow: 5px 5px 0 #06b6d4;
+}
+
+.sm-era-psychedelic-60s {
+  --sm-bg: #fff7ed;
+  --sm-bg-image: linear-gradient(135deg, #fde68a 0%, #fdba74 45%, #e879f9 100%);
+  --sm-surface: rgba(255, 251, 235, 0.88);
+  --sm-text: #4a044e;
+  --sm-muted: #86198f;
+  --sm-border: #a21caf;
+  --sm-border-width: 2px;
+  --sm-border-radius: 26px;
+  --sm-accent: #ea580c;
+  --sm-accent-text: #ffffff;
+}
+
+.sm-era-risograph {
+  --sm-bg: #fef7ec;
+  --sm-surface: #fffaf2;
+  --sm-text: #1d4ed8;
+  --sm-muted: #1e40af;
+  --sm-border: #f43f5e;
+  --sm-border-width: 2px;
+  --sm-border-radius: 2px;
+  --sm-accent: #f43f5e;
+  --sm-accent-text: #ffffff;
+  --sm-shadow: 4px 4px 0 rgba(29, 78, 216, 0.28);
+}
+
+.sm-era-manga-panel {
+  --sm-bg: #ffffff;
+  --sm-surface: #ffffff;
+  --sm-text: #000000;
+  --sm-muted: #27272a;
+  --sm-border: #000000;
+  --sm-border-width: 3px;
+  --sm-border-radius: 0px;
+  --sm-btn-radius: 0px;
+  --sm-accent: #000000;
+  --sm-accent-text: #ffffff;
+  --sm-shadow: 5px 5px 0 #000000;
+}
+
+.sm-era-cassette-futurism {
+  --sm-bg: #262320;
+  --sm-surface: #332f2b;
+  --sm-text: #fde68a;
+  --sm-muted: #d6c8b4;
+  --sm-border: #f59e0b;
+  --sm-border-width: 1.5px;
+  --sm-border-radius: 4px;
+  --sm-accent: #f59e0b;
+  --sm-accent-text: #1c1917;
+}
+
+.sm-era-solarpunk {
+  --sm-bg: #ecfdf5;
+  --sm-bg-image: linear-gradient(135deg, #d1fae5 0%, #fef9c3 55%, #e0f2fe 100%);
+  --sm-surface: rgba(255, 255, 255, 0.84);
+  --sm-text: #064e3b;
+  --sm-muted: #047857;
+  --sm-border: #34d399;
+  --sm-border-radius: 22px;
+  --sm-accent: #059669;
+  --sm-accent-text: #ffffff;
+}
+
+.sm-era-coastal-grandma {
+  --sm-bg: #f8fafc;
+  --sm-bg-image: linear-gradient(180deg, #eff6ff 0%, #f8fafc 100%);
+  --sm-surface: #ffffff;
+  --sm-text: #1e3a5f;
+  --sm-muted: #4b6b8a;
+  --sm-border: #cbd5e1;
+  --sm-border-radius: 10px;
+  --sm-accent: #2563eb;
+  --sm-accent-text: #ffffff;
+}
+
+.sm-era-japanese-zen {
+  --sm-bg: #f2f0ea;
+  --sm-surface: #f9f8f4;
+  --sm-text: #2f3a32;
+  --sm-muted: #617065;
+  --sm-border: #cbc7bc;
+  --sm-border-radius: 2px;
+  --sm-accent: #3f5a4a;
+  --sm-accent-text: #f9f8f4;
+  --sm-shadow: none;
+}
+
+.sm-era-mediterranean {
+  --sm-bg: #faf6ee;
+  --sm-surface: #fffdf9;
+  --sm-text: #3a4533;
+  --sm-muted: #647059;
+  --sm-border: #c6b89e;
+  --sm-border-radius: 10px;
+  --sm-accent: #6b7f5e;
+  --sm-accent-text: #ffffff;
+}
+
+.sm-era-alpine-cabin {
+  --sm-bg: #292018;
+  --sm-surface: #3b2d22;
+  --sm-text: #fef3c7;
+  --sm-muted: #d6c5ae;
+  --sm-border: #6c533e;
+  --sm-border-radius: 8px;
+  --sm-accent: #22c55e;
+  --sm-accent-text: #052e16;
+}
+
+.sm-era-autumn-library {
+  --sm-bg: #2b1418;
+  --sm-surface: #3e1e23;
+  --sm-text: #fdf2e9;
+  --sm-muted: #e6c6b8;
+  --sm-border: #9a6b4c;
+  --sm-border-radius: 6px;
+  --sm-accent: #d97706;
+  --sm-accent-text: #ffffff;
+  --sm-font-display: "Fraunces", Georgia, serif;
+}
+
+.sm-era-matcha-cafe {
+  --sm-bg: #f4f1ea;
+  --sm-surface: #fbfaf6;
+  --sm-text: #2c4034;
+  --sm-muted: #58705e;
+  --sm-border: #c9d5bc;
+  --sm-border-radius: 16px;
+  --sm-accent: #588157;
+  --sm-accent-text: #ffffff;
+}
+
+.sm-era-bakery-warm {
+  --sm-bg: #fbf4e8;
+  --sm-surface: #fffcf5;
+  --sm-text: #4a2a16;
+  --sm-muted: #7c5234;
+  --sm-border: #d9b892;
+  --sm-border-radius: 12px;
+  --sm-accent: #b45309;
+  --sm-accent-text: #ffffff;
+  --sm-font-display: "Fraunces", Georgia, serif;
+}
+
+.sm-era-jungle-tropic {
+  --sm-bg: #052e16;
+  --sm-surface: #0b3f22;
+  --sm-text: #ecfdf5;
+  --sm-muted: #a7f3d0;
+  --sm-border: #10b981;
+  --sm-border-radius: 16px;
+  --sm-accent: #f43f5e;
+  --sm-accent-text: #ffffff;
+}
+
+.sm-era-desert-nomad {
+  --sm-bg: #f5e6d3;
+  --sm-surface: #fcf5eb;
+  --sm-text: #4a2511;
+  --sm-muted: #8a4f2b;
+  --sm-border: #d6a97c;
+  --sm-border-radius: 10px;
+  --sm-accent: #c2410c;
+  --sm-accent-text: #ffffff;
+}
+
+.sm-era-lavender-field {
+  --sm-bg: #f5f0ff;
+  --sm-bg-image: linear-gradient(135deg, #f3e8ff 0%, #faf5ff 50%, #fef9f3 100%);
+  --sm-surface: rgba(255, 255, 255, 0.88);
+  --sm-text: #3b0764;
+  --sm-muted: #6b21a8;
+  --sm-border: #d8b4fe;
+  --sm-border-radius: 16px;
+  --sm-accent: #7c3aed;
+  --sm-accent-text: #ffffff;
+}
+
+.sm-era-fairycore {
+  --sm-bg: #f3faf5;
+  --sm-bg-image: linear-gradient(135deg, #ecfdf5 0%, #fdf2f8 60%, #fefce8 100%);
+  --sm-surface: rgba(255, 255, 255, 0.84);
+  --sm-text: #50223d;
+  --sm-muted: #7f4c69;
+  --sm-border: #f9a8d4;
+  --sm-border-radius: 22px;
+  --sm-accent: #db2777;
+  --sm-accent-text: #ffffff;
+}
+
+.sm-era-dark-academia {
+  --sm-bg: #1c1613;
+  --sm-surface: #28201b;
+  --sm-text: #ece0c9;
+  --sm-muted: #b8a68a;
+  --sm-border: #856a45;
+  --sm-border-radius: 4px;
+  --sm-accent: #b48a4f;
+  --sm-accent-text: #1c1613;
+  --sm-font-display: "Fraunces", Georgia, serif;
+}
+
+/* --- 10.5 Neue Farbpaletten & Polaritäts-Modi (30) --- */
+
+.sm-col-soft-dark {
+  --sm-bg: #1f2430;
+  --sm-surface: #272d3d;
+  --sm-text: #e5e9f0;
+  --sm-muted: #aeb7c9;
+  --sm-border: #3d465a;
+  --sm-accent: #88c0d0;
+  --sm-accent-text: #1f2430;
+}
+
+.sm-col-warm-dark {
+  --sm-bg: #1e1612;
+  --sm-surface: #2b201a;
+  --sm-text: #f5e6d8;
+  --sm-muted: #ccb39e;
+  --sm-border: #4e3b30;
+  --sm-accent: #f59e0b;
+  --sm-accent-text: #1e1612;
+}
+
+.sm-col-eink {
+  --sm-bg: #e8e7e3;
+  --sm-surface: #f0efeb;
+  --sm-text: #1c1c1c;
+  --sm-muted: #4a4a4a;
+  --sm-border: #2b2b2b;
+  --sm-accent: #1c1c1c;
+  --sm-accent-text: #f0efeb;
+  --sm-shadow: none;
+}
+
+.sm-col-blue-light-filter {
+  --sm-bg: #fff2dc;
+  --sm-surface: #fff8eb;
+  --sm-text: #42240d;
+  --sm-muted: #784822;
+  --sm-border: #e5be8a;
+  --sm-accent: #c2410c;
+  --sm-accent-text: #fff8eb;
+}
+
+.sm-col-blueprint-invert {
+  --sm-bg: #0c4a6e;
+  --sm-surface: #0e5a85;
+  --sm-text: #f0f9ff;
+  --sm-muted: #bae6fd;
+  --sm-border: rgba(224, 242, 254, 0.55);
+  --sm-accent: #f0f9ff;
+  --sm-accent-text: #0c4a6e;
+}
+
+.sm-col-amber-terminal {
+  --sm-bg: #0d0904;
+  --sm-surface: #1a1207;
+  --sm-text: #fbbf24;
+  --sm-muted: #d97706;
+  --sm-border: #b45309;
+  --sm-accent: #f59e0b;
+  --sm-accent-text: #0d0904;
+}
+
+.sm-col-tokyo-night {
+  --sm-bg: #1a1b26;
+  --sm-surface: #24283b;
+  --sm-text: #e0e7ff;
+  --sm-muted: #a9b1d6;
+  --sm-border: #414868;
+  --sm-accent: #f7768e;
+  --sm-accent-text: #1a1b26;
+}
+
+.sm-col-sakura {
+  --sm-bg: #fff1f2;
+  --sm-surface: #ffffff;
+  --sm-text: #881337;
+  --sm-muted: #be123c;
+  --sm-border: #fbcfe8;
+  --sm-accent: #ec4899;
+  --sm-accent-text: #ffffff;
+}
+
+.sm-col-matcha {
+  --sm-bg: #f6f4ee;
+  --sm-surface: #ffffff;
+  --sm-text: #2b3e24;
+  --sm-muted: #5a724d;
+  --sm-border: #cddab8;
+  --sm-accent: #6b8e4e;
+  --sm-accent-text: #ffffff;
+}
+
+.sm-col-espresso {
+  --sm-bg: #26160d;
+  --sm-surface: #3b2416;
+  --sm-text: #fff8f0;
+  --sm-muted: #dec4ab;
+  --sm-border: #6f4930;
+  --sm-accent: #d4a373;
+  --sm-accent-text: #26160d;
+}
+
+.sm-col-champagne {
+  --sm-bg: #fdf8f0;
+  --sm-surface: #ffffff;
+  --sm-text: #3b2e13;
+  --sm-muted: #78643a;
+  --sm-border: #e5d2a4;
+  --sm-accent: #b89122;
+  --sm-accent-text: #ffffff;
+}
+
+.sm-col-ruby-velvet {
+  --sm-bg: #3b0414;
+  --sm-surface: #520a1f;
+  --sm-text: #fff1f2;
+  --sm-muted: #fecdd3;
+  --sm-border: #9f1239;
+  --sm-accent: #f43f5e;
+  --sm-accent-text: #ffffff;
+}
+
+.sm-col-emerald-lux {
+  --sm-bg: #022c22;
+  --sm-surface: #064e3b;
+  --sm-text: #ecfdf5;
+  --sm-muted: #a7f3d0;
+  --sm-border: #d97706;
+  --sm-accent: #f59e0b;
+  --sm-accent-text: #022c22;
+}
+
+.sm-col-sapphire {
+  --sm-bg: #172554;
+  --sm-surface: #1e3a8a;
+  --sm-text: #f8fafc;
+  --sm-muted: #bfdbfe;
+  --sm-border: #60a5fa;
+  --sm-accent: #e2e8f0;
+  --sm-accent-text: #172554;
+}
+
+.sm-col-amethyst {
+  --sm-bg: #2e1065;
+  --sm-surface: #3b0764;
+  --sm-text: #faf5ff;
+  --sm-muted: #e9d5ff;
+  --sm-border: #a855f7;
+  --sm-accent: #c084fc;
+  --sm-accent-text: #2e1065;
+}
+
+.sm-col-cyber-lime {
+  --sm-bg: #111827;
+  --sm-surface: #1f2937;
+  --sm-text: #f9fafb;
+  --sm-muted: #d1d5db;
+  --sm-border: #84cc16;
+  --sm-accent: #a3e635;
+  --sm-accent-text: #111827;
+}
+
+.sm-col-miami-vice {
+  --sm-bg: #ecfeff;
+  --sm-bg-image: linear-gradient(135deg, #cffafe 0%, #ffe4e6 100%);
+  --sm-surface: rgba(255, 255, 255, 0.88);
+  --sm-text: #0e7490;
+  --sm-muted: #9f1239;
+  --sm-border: #22d3ee;
+  --sm-accent: #fb7185;
+  --sm-accent-text: #ffffff;
+}
+
+.sm-col-synth-purple {
+  --sm-bg: #240046;
+  --sm-surface: #3c096c;
+  --sm-text: #fff7ed;
+  --sm-muted: #fed7aa;
+  --sm-border: #f97316;
+  --sm-accent: #f97316;
+  --sm-accent-text: #1c1917;
+}
+
+.sm-col-cobalt-pop {
+  --sm-bg: #eff6ff;
+  --sm-surface: #ffffff;
+  --sm-text: #1e3a8a;
+  --sm-muted: #1d4ed8;
+  --sm-border: #1d4ed8;
+  --sm-accent: #facc15;
+  --sm-accent-text: #111827;
+}
+
+.sm-col-terracotta-sun {
+  --sm-bg: #fff7ed;
+  --sm-surface: #ffedd5;
+  --sm-text: #7c2d12;
+  --sm-muted: #9a3412;
+  --sm-border: #fdba74;
+  --sm-accent: #c2410c;
+  --sm-accent-text: #ffffff;
+}
+
+.sm-col-sage-linen {
+  --sm-bg: #f4f5f0;
+  --sm-surface: #ffffff;
+  --sm-text: #26382b;
+  --sm-muted: #526858;
+  --sm-border: #c4d0c5;
+  --sm-accent: #5e7a64;
+  --sm-accent-text: #ffffff;
+}
+
+.sm-col-peach-soda {
+  --sm-bg: #fff7ed;
+  --sm-bg-image: linear-gradient(135deg, #fff7ed 0%, #ffe4e6 100%);
+  --sm-surface: #ffffff;
+  --sm-text: #7c2d12;
+  --sm-muted: #c2410c;
+  --sm-border: #fed7aa;
+  --sm-accent: #f97316;
+  --sm-accent-text: #ffffff;
+}
+
+.sm-col-berry-jam {
+  --sm-bg: #fdf2f8;
+  --sm-surface: #ffffff;
+  --sm-text: #701a75;
+  --sm-muted: #9d174d;
+  --sm-border: #f5d0fe;
+  --sm-accent: #be185d;
+  --sm-accent-text: #ffffff;
+}
+
+.sm-col-pistachio {
+  --sm-bg: #fefce8;
+  --sm-surface: #ffffff;
+  --sm-text: #365314;
+  --sm-muted: #4d7c0f;
+  --sm-border: #d9f99d;
+  --sm-accent: #65a30d;
+  --sm-accent-text: #ffffff;
+}
+
+.sm-col-denim-fade {
+  --sm-bg: #eff6ff;
+  --sm-surface: #f8fafc;
+  --sm-text: #1e3a8a;
+  --sm-muted: #3b5998;
+  --sm-border: #bfdbfe;
+  --sm-accent: #2563eb;
+  --sm-accent-text: #ffffff;
+}
+
+.sm-col-slate-copper {
+  --sm-bg: #1e293b;
+  --sm-surface: #293548;
+  --sm-text: #f8fafc;
+  --sm-muted: #cbd5e1;
+  --sm-border: #c2410c;
+  --sm-accent: #ea580c;
+  --sm-accent-text: #ffffff;
+}
+
+.sm-col-arctic-aurora {
+  --sm-bg: #082f49;
+  --sm-surface: #0c4a6e;
+  --sm-text: #f0f9ff;
+  --sm-muted: #bae6fd;
+  --sm-border: #2dd4bf;
+  --sm-accent: #22d3ee;
+  --sm-accent-text: #082f49;
+}
+
+.sm-col-desert-dusk {
+  --sm-bg: #2e1529;
+  --sm-surface: #421f3a;
+  --sm-text: #fff7ed;
+  --sm-muted: #fecdd3;
+  --sm-border: #e11d48;
+  --sm-accent: #f59e0b;
+  --sm-accent-text: #1c1917;
+}
+
+.sm-col-neon-citrus {
+  --sm-bg: #fefce8;
+  --sm-surface: #ffffff;
+  --sm-text: #14532d;
+  --sm-muted: #365314;
+  --sm-border: #84cc16;
+  --sm-accent: #f97316;
+  --sm-accent-text: #ffffff;
+}
+
+.sm-col-black-gold {
+  --sm-bg: #09090b;
+  --sm-surface: #141416;
+  --sm-text: #fef3c7;
+  --sm-muted: #d4b96a;
+  --sm-border: #eab308;
+  --sm-accent: #eab308;
+  --sm-accent-text: #09090b;
+}
+
+/* --- 10.6 Neue Formen, Rahmen & Tiefe (28) --- */
+
+.sm-shp-bevel-sm .sm-card,
+.sm-shp-bevel-sm .sm-btn-primary,
+.sm-shp-bevel-sm .sm-btn-secondary {
+  clip-path: polygon(8px 0, calc(100% - 8px) 0, 100% 8px, 100% calc(100% - 8px), calc(100% - 8px) 100%, 8px 100%, 0 calc(100% - 8px), 0 8px);
+}
+
+.sm-shp-ticket-notch .sm-card {
+  -webkit-mask:
+    radial-gradient(circle 8px at 0 50%, transparent 98%, #000) left / 51% 100% no-repeat,
+    radial-gradient(circle 8px at 100% 50%, transparent 98%, #000) right / 51% 100% no-repeat;
+  mask:
+    radial-gradient(circle 8px at 0 50%, transparent 98%, #000) left / 51% 100% no-repeat,
+    radial-gradient(circle 8px at 100% 50%, transparent 98%, #000) right / 51% 100% no-repeat;
+}
+
+.sm-shp-folder-arch .sm-card {
+  border-radius: 36px 36px 10px 10px;
+}
+
+.sm-shp-asym-diagonal .sm-card {
+  border-radius: 26px 4px 26px 4px;
+}
+
+.sm-shp-leaf-shape .sm-card {
+  border-radius: 32px 2px 32px 2px;
+}
+
+.sm-shp-super-squircle .sm-card,
+.sm-shp-super-squircle .sm-nav {
+  border-radius: 28px;
+}
+
+.sm-shp-retro-inset .sm-card {
+  clip-path: polygon(10px 0, calc(100% - 10px) 0, calc(100% - 10px) 10px, 100% 10px, 100% calc(100% - 10px), calc(100% - 10px) calc(100% - 10px), calc(100% - 10px) 100%, 10px 100%, 10px calc(100% - 10px), 0 calc(100% - 10px), 0 10px, 10px 10px);
+}
+
+.sm-shp-scallop-top .sm-card {
+  border-radius: 50% 50% 8px 8px / 18px 18px 8px 8px;
+}
+
+.sm-brd-top-accent .sm-card {
+  border-top: 4px solid var(--sm-accent);
+}
+
+.sm-brd-left-stripe .sm-card {
+  border-left: 4px solid var(--sm-accent);
+}
+
+.sm-brd-bottom-bar .sm-card,
+.sm-brd-bottom-bar .sm-btn-primary,
+.sm-brd-bottom-bar .sm-btn-secondary {
+  border-bottom-width: 4px;
+  border-bottom-color: color-mix(in srgb, var(--sm-accent) 70%, #000);
+}
+
+.sm-brd-corner-marks .sm-card {
+  border-color: transparent;
+  background-image:
+    linear-gradient(var(--sm-accent), var(--sm-accent)),
+    linear-gradient(var(--sm-accent), var(--sm-accent)),
+    linear-gradient(var(--sm-accent), var(--sm-accent)),
+    linear-gradient(var(--sm-accent), var(--sm-accent));
+  background-size: 16px 2px, 2px 16px, 16px 2px, 2px 16px;
+  background-position: 0 0, 0 0, 100% 100%, 100% 100%;
+  background-repeat: no-repeat;
+}
+
+.sm-brd-gradient-ring .sm-card,
+.sm-brd-gradient-ring .sm-nav {
+  border: 2px solid transparent;
+  background:
+    linear-gradient(var(--sm-surface), var(--sm-surface)) padding-box,
+    linear-gradient(125deg, var(--fx-c1), var(--fx-c3), var(--fx-c4)) border-box;
+}
+
+.sm-brd-offset-frame .sm-card {
+  box-shadow: 5px 5px 0 var(--sm-bg), 5px 5px 0 1.5px var(--sm-text);
+}
+
+.sm-brd-retro-bevel-3d .sm-card,
+.sm-brd-retro-bevel-3d .sm-btn-secondary {
+  border-width: 3px;
+  border-style: outset;
+  border-color: #f8fafc #475569 #475569 #f8fafc;
+}
+
+.sm-brd-neon-tube .sm-card,
+.sm-brd-neon-tube .sm-nav {
+  border: 2px solid var(--fx-c1);
+  box-shadow:
+    inset 0 0 8px color-mix(in srgb, var(--fx-c1) 42%, transparent),
+    0 0 14px color-mix(in srgb, var(--fx-c1) 52%, transparent);
+}
+
+.sm-brd-sketch-wobble .sm-card,
+.sm-brd-sketch-wobble .sm-nav {
+  border: 2px solid var(--sm-text);
+  border-radius: 255px 15px 225px 15px / 15px 225px 15px 255px;
+}
+
+.sm-brd-stamp-perforation .sm-card {
+  border: 4px dotted color-mix(in srgb, var(--sm-text) 45%, transparent);
+  box-shadow: inset 0 0 0 4px var(--sm-surface);
+}
+
+.sm-dpt-flat-zero .sm-card,
+.sm-dpt-flat-zero .sm-nav,
+.sm-dpt-flat-zero .sm-btn-primary,
+.sm-dpt-flat-zero .sm-btn-secondary {
+  box-shadow: none !important;
+}
+
+.sm-dpt-ambient-xl .sm-card,
+.sm-dpt-ambient-xl .sm-nav {
+  box-shadow: 0 28px 60px -18px rgba(15, 23, 42, 0.28), 0 8px 20px -10px rgba(15, 23, 42, 0.14);
+}
+
+.sm-dpt-colored-glow .sm-card,
+.sm-dpt-colored-glow .sm-btn-primary {
+  box-shadow: 0 16px 36px -10px color-mix(in srgb, var(--sm-accent) 46%, transparent);
+}
+
+.sm-dpt-isometric-pop .sm-card {
+  box-shadow:
+    3px 3px 0 color-mix(in srgb, var(--sm-text) 85%, #000),
+    6px 6px 0 color-mix(in srgb, var(--sm-accent) 70%, #000);
+}
+
+.sm-dpt-layered-deck .sm-card {
+  box-shadow:
+    0 5px 0 -2px var(--sm-surface),
+    0 5px 0 -1px var(--sm-border),
+    0 10px 0 -4px var(--sm-surface),
+    0 10px 0 -3px var(--sm-border);
+}
+
+.sm-dpt-inner-carved .sm-card {
+  box-shadow: inset 4px 4px 10px rgba(15, 23, 42, 0.18), inset -4px -4px 10px rgba(255, 255, 255, 0.45);
+}
+
+.sm-dpt-tilt-chaos .sm-card:nth-child(3n + 1) {
+  transform: rotate(-2.8deg);
+}
+.sm-dpt-tilt-chaos .sm-card:nth-child(3n + 2) {
+  transform: rotate(2.4deg);
+}
+.sm-dpt-tilt-chaos .sm-card:nth-child(3n) {
+  transform: rotate(-1.6deg);
+}
+
+.sm-dpt-press-button .sm-btn-primary,
+.sm-dpt-press-button .sm-btn-secondary {
+  box-shadow: 0 4px 0 color-mix(in srgb, var(--sm-text) 45%, #000);
+  transition: transform 90ms ease, box-shadow 90ms ease;
+}
+.sm-dpt-press-button .sm-btn-primary:active,
+.sm-dpt-press-button .sm-btn-secondary:active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--sm-text) 45%, #000);
+}
+
+.sm-dpt-sticker-lift .sm-card,
+.sm-dpt-sticker-lift .sm-nav {
+  outline: 4px solid #ffffff;
+  box-shadow: 0 12px 24px rgba(15, 23, 42, 0.2);
+}
+
+.sm-dpt-mirror-floor .sm-card {
+  box-shadow: 0 18px 20px -14px color-mix(in srgb, var(--sm-accent) 42%, transparent), 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+
+/* --- 10.7 Neue Typografie, Layout-Dichte & Bewegung (26) --- */
+
+.sm-typ-editorial-drop .sm-hero p::first-letter {
+  font-family: "Fraunces", Georgia, serif;
+  font-size: 2.4em;
+  font-weight: 700;
+  float: left;
+  line-height: 0.85;
+  padding-right: 0.14em;
+  color: var(--sm-accent);
+}
+
+.sm-typ-condensed-poster .sm-headline,
+.sm-typ-condensed-poster .sm-brand {
+  letter-spacing: -0.04em;
+  line-height: 0.96;
+  text-transform: uppercase;
+  font-weight: 900;
+}
+
+.sm-typ-rounded-friendly .sm-headline,
+.sm-typ-rounded-friendly .sm-card-title {
+  font-family: "Bricolage Grotesque", sans-serif;
+  letter-spacing: 0.01em;
+}
+
+.sm-typ-outlined-title .sm-headline {
+  color: transparent;
+  -webkit-text-stroke: 1.5px var(--sm-text);
+}
+
+.sm-typ-gradient-headline .sm-headline {
+  background: linear-gradient(95deg, var(--fx-c1), var(--fx-c2), var(--fx-c4));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.sm-typ-highlight-marker .sm-headline {
+  display: inline;
+  background: linear-gradient(180deg, transparent 58%, color-mix(in srgb, #facc15 62%, var(--sm-accent-soft)) 58%);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.sm-typ-tight-swiss .sm-headline {
+  letter-spacing: -0.055em;
+  line-height: 1;
+}
+
+.sm-typ-small-caps .sm-headline,
+.sm-typ-small-caps .sm-badge,
+.sm-typ-small-caps .sm-card-title {
+  font-variant-caps: small-caps;
+  letter-spacing: 0.04em;
+}
+
+.sm-typ-underlined-hero .sm-headline {
+  text-decoration: underline;
+  text-decoration-color: var(--sm-accent);
+  text-decoration-thickness: 4px;
+  text-underline-offset: 6px;
+}
+
+.sm-typ-shadow-pop .sm-headline {
+  text-shadow: 3px 3px 0 color-mix(in srgb, var(--sm-accent) 78%, transparent);
+}
+
+.sm-lay-magazine-narrow .sm-preview-inner {
+  max-width: 720px;
+  margin-inline: auto;
+}
+
+.sm-lay-hero-framed .sm-hero {
+  background: var(--sm-surface);
+  border: var(--sm-border-width) var(--sm-border-style) var(--sm-border);
+  border-radius: var(--sm-border-radius);
+  padding: 1.5rem;
+}
+
+.sm-lay-split-reverse .sm-hero {
+  text-align: right;
+  align-items: flex-end;
+}
+.sm-lay-split-reverse .sm-hero-actions {
+  justify-content: flex-end;
+}
+
+.sm-lay-tight-dashboard {
+  --sm-pad: 0.85rem;
+  --sm-gap: 0.55rem;
+  --sm-card-pad: 0.72rem;
+}
+
+.sm-lay-zen-spacious {
+  --sm-pad: 3.1rem;
+  --sm-gap: 2.3rem;
+  --sm-card-pad: 2rem;
+}
+
+.sm-lay-big-headlines .sm-headline {
+  font-size: clamp(2.1rem, 4.4vw, 3.6rem);
+  line-height: 1.02;
+}
+.sm-lay-big-headlines .sm-card-title {
+  font-size: 1.25rem;
+}
+
+.sm-lay-equal-height .sm-card-grid {
+  align-items: stretch;
+}
+.sm-lay-equal-height .sm-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.sm-lay-sidebar-tint .sm-nav,
+.sm-lay-sidebar-tint .sm-footer {
+  background: var(--sm-accent-soft);
+  border-color: color-mix(in srgb, var(--sm-accent) 36%, var(--sm-border));
+  border-radius: var(--sm-border-radius);
+  padding: 0.85rem 1rem;
+}
+
+@keyframes sm-jelly-anim {
+  0%, 100% { transform: scale(1, 1); }
+  30% { transform: scale(1.06, 0.94); }
+  60% { transform: scale(0.97, 1.03); }
+}
+@keyframes sm-breathe-anim {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.04); }
+}
+@keyframes sm-neon-flicker-anim {
+  0%, 19%, 21%, 63%, 65%, 100% { opacity: 1; }
+  20%, 64% { opacity: 0.62; }
+}
+
+.sm-mot-jelly .sm-card:hover,
+.sm-mot-jelly .sm-btn-primary:hover {
+  animation: sm-jelly-anim 420ms ease;
+}
+
+.sm-mot-flip-subtle .sm-card:hover {
+  transform: perspective(700px) rotateY(7deg) translateY(-2px);
+  transition: transform 280ms ease;
+}
+
+.sm-mot-breathe .sm-btn-primary {
+  animation: sm-breathe-anim 3.2s ease-in-out infinite;
+}
+
+.sm-mot-neon-flicker .sm-brand,
+.sm-mot-neon-flicker .sm-badge {
+  animation: sm-neon-flicker-anim 4.2s linear infinite;
+}
+
+.sm-mot-border-glow-hover .sm-card:hover,
+.sm-mot-border-glow-hover .sm-nav:hover {
+  border-color: var(--sm-accent);
+  box-shadow: 0 0 0 1px var(--sm-accent), 0 0 22px color-mix(in srgb, var(--sm-accent) 42%, transparent);
+}
+
+.sm-mot-press-squish .sm-card:active,
+.sm-mot-press-squish .sm-btn-primary:active,
+.sm-mot-press-squish .sm-btn-secondary:active {
+  transform: scale(0.96);
+  transition: transform 80ms ease;
+}
+
+.sm-mot-tilt-straighten .sm-card:nth-child(odd) {
+  transform: rotate(-1.5deg);
+}
+.sm-mot-tilt-straighten .sm-card:nth-child(even) {
+  transform: rotate(1.5deg);
+}
+.sm-mot-tilt-straighten .sm-card:hover {
+  transform: rotate(0deg) translateY(-4px);
+  transition: transform 220ms ease;
+}
+
+.sm-mot-rainbow-shift .sm-btn-primary,
+.sm-mot-rainbow-shift .sm-badge {
+  background: linear-gradient(90deg, var(--fx-c1), var(--fx-c2), var(--fx-c3), var(--fx-c4), var(--fx-c1));
+  background-size: 300% 300%;
+  color: #ffffff;
+  animation: sm-rgb-flow-anim 5.5s linear infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .sm-preview *,
   .sm-preview::before,

@@ -646,7 +646,7 @@ export async function renderPreviewPng(options: PreviewPngOptions): Promise<stri
     ? `Grundfarbe: ${colorFocus.name} (${colorFocus.strength} %)`
     : 'Grundfarbe: Aus (freies Spektrum)';
   ctx.fillText(
-    `StilMixer · Beispiel-Vorschau · ${appearance === 'dark' ? 'Dunkel' : 'Hell'} · Modus: ${mode === 'simple' ? 'Einfach' : 'Erweitert'} · ${colorLabel}`,
+    `StilMixer · Beispiel-Vorschau · ${appearance === 'dark' ? 'Dunkel' : 'Hell'} · Modus: ${mode === 'simple' ? 'Einfach' : mode === 'medium' ? 'Mittel' : 'Erweitert'} · ${colorLabel}`,
     padOuter,
     metaY,
   );
@@ -721,7 +721,7 @@ export async function renderDesignBriefPng(options: DesignBriefPngOptions): Prom
   ctx.fillStyle = isDark ? '#94a3b8' : '#475569';
   ctx.font = '500 16px "Plus Jakarta Sans", sans-serif';
   ctx.fillText(
-    `Modus: ${mode === 'simple' ? 'Einfach' : 'Erweitert'}   ·   Darstellung: ${isDark ? 'Dunkel (Dark Mode)' : 'Hell (Light Mode)'}   ·   Vorlage: ${DEMO_TEMPLATES[templateId].label}`,
+    `Modus: ${mode === 'simple' ? 'Einfach' : mode === 'medium' ? 'Mittel' : 'Erweitert'}   ·   Darstellung: ${isDark ? 'Dunkel (Dark Mode)' : 'Hell (Light Mode)'}   ·   Vorlage: ${DEMO_TEMPLATES[templateId].label}`,
     68,
     114,
   );

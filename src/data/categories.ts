@@ -37,6 +37,7 @@ export const STYLE_CATEGORIES: StyleCategory[] = [
     description: 'Animierte Licht-Effekte, Liquid Glass, Metall, Hologramme und fühlbare Oberflächen.',
     subgroups: [
       { id: 'light-fx', label: 'Leuchteffekte', description: 'RGB-Flow, Neon, Aurora & dynamisches Licht' },
+      { id: 'interactive-fx', label: 'Interaktiv & Maus-Effekte', description: 'Partikel, Lichtkegel, 3D-Tilt & Reaktionen auf Maus und Klick' },
       { id: 'glass-surfaces', label: 'Glas & Oberflächen', description: 'Liquid Glass, Frost, Chrom, Soft UI & Papier' },
     ],
   },

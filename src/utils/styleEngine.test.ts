@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { STYLE_BLOCKS, STYLE_BLOCKS_BY_ID } from '../data/blocks';
-import { SIMPLE_MODE_IDS } from '../data/simpleMode';
+import { EXTENDED_STYLE_BLOCKS } from '../data/blocksExtended';
+import { MEDIUM_MODE_IDS, getMediumModeBlocks } from '../data/mediumMode';
+import { SIMPLE_MODE_IDS, getSimpleModeBlocks } from '../data/simpleMode';
 import {
   applyAppearanceSwitch,
   buildAiDesignPrompt,
@@ -10,7 +13,9 @@ import {
   composeMixStyles,
   computeEffectPalette,
   filterBlocks,
+  generateRandomColorFocus,
   generateRandomMix,
+  generateSurpriseState,
   hexToHsl,
   hslToHex,
   toggleBlockWithAppearance,
@@ -43,12 +48,40 @@ test('applyAppearanceSwitch clears conflicting polarity blocks while preserving 
   assert.deepEqual(switchedToDark, ['sticker-trampoline', 'surf-liquid-glass']);
 });
 
-test('simple mode curates 20-30 valid unique block IDs from the main catalog', () => {
-  assert.ok(SIMPLE_MODE_IDS.length >= 20 && SIMPLE_MODE_IDS.length <= 30);
+test('simple mode curates exactly 25 (<= 25) valid unique block IDs from the main catalog', () => {
+  assert.ok(SIMPLE_MODE_IDS.length >= 1 && SIMPLE_MODE_IDS.length <= 25, `Expected <= 25, got ${SIMPLE_MODE_IDS.length}`);
+  assert.equal(SIMPLE_MODE_IDS.length, 25);
   assert.equal(new Set(SIMPLE_MODE_IDS).size, SIMPLE_MODE_IDS.length);
   for (const id of SIMPLE_MODE_IDS) {
     assert.ok(STYLE_BLOCKS_BY_ID[id], `Simple mode block ${id} missing from STYLE_BLOCKS`);
   }
+});
+
+test('medium mode curates exactly 100 (<= 100) valid unique block IDs across all 6 categories including simple mode', () => {
+  assert.ok(MEDIUM_MODE_IDS.length <= 100, `Expected <= 100, got ${MEDIUM_MODE_IDS.length}`);
+  assert.equal(MEDIUM_MODE_IDS.length, 100);
+  assert.equal(new Set(MEDIUM_MODE_IDS).size, MEDIUM_MODE_IDS.length, 'Medium mode IDs must be unique');
+
+  const mediumBlocks = getMediumModeBlocks();
+  assert.equal(mediumBlocks.length, 100, 'Every medium mode ID must resolve to a real block');
+
+  for (const simpleId of SIMPLE_MODE_IDS) {
+    assert.ok(MEDIUM_MODE_IDS.includes(simpleId), `Medium mode should include simple block ${simpleId}`);
+  }
+
+  const categories = new Set(mediumBlocks.map((b) => b.categoryId));
+  assert.deepEqual(
+    [...categories].sort(),
+    ['backgrounds', 'colors', 'effects', 'shapes', 'styles', 'typography'],
+    'Medium mode must span all 6 main categories',
+  );
+
+  const interactiveCount = mediumBlocks.filter((b) => b.subgroupId === 'interactive-fx').length;
+  assert.ok(interactiveCount >= 6, `Expected curated interactive effects in medium mode, got ${interactiveCount}`);
+
+  const extendedIdSet = new Set(EXTENDED_STYLE_BLOCKS.map((b) => b.id));
+  const extendedInMedium = MEDIUM_MODE_IDS.filter((id) => extendedIdSet.has(id)).length;
+  assert.ok(extendedInMedium >= 20, `Expected rich mix of extended blocks in medium mode, got ${extendedInMedium}`);
 });
 
 test('catalog ships with at least 140 distinct style blocks', () => {
@@ -228,3 +261,188 @@ test('buildAiDesignPrompt explains neutral grayscale focus for multicolor effect
   assert.ok(prompt.includes('Silber-, Grau- und Graphit-Nuancen'));
   assert.ok(prompt.includes('design-beispiel-vorschau.png'));
 });
+
+test('catalog ships 20 distinct interactive cursor/click/hover/scroll effects under effects / interactive-fx', () => {
+  const interactiveBlocks = STYLE_BLOCKS.filter(
+    (b) => b.categoryId === 'effects' && b.subgroupId === 'interactive-fx',
+  );
+  assert.equal(interactiveBlocks.length, 20, `Expected 20 interactive effects, got ${interactiveBlocks.length}`);
+  const uniqueFxIds = new Set(interactiveBlocks.map((b) => b.interactiveEffectId).filter(Boolean));
+  assert.equal(uniqueFxIds.size, 20, 'Each interactive block must have a unique interactiveEffectId');
+
+  const composed = composeMixStyles(
+    ['fx-cursor-particles', 'fx-click-confetti', 'fx-card-3d-tilt', 'fx-scroll-progress'],
+    { enabled: true, hex: '#DB2777', name: 'Pink', strength: 80 },
+    STYLE_BLOCKS_BY_ID,
+    'dark',
+  );
+  assert.deepEqual(composed.interactiveEffectIds, [
+    'cursor-particles',
+    'click-confetti',
+    'card-3d-tilt',
+    'scroll-progress',
+  ]);
+  assert.ok(composed.classNames.includes('sm-ifx-cursor-particles'));
+  assert.ok(composed.classNames.includes('sm-ifx-card-3d-tilt'));
+
+  const prompt = buildAiDesignPrompt({
+    activeIds: ['fx-cursor-particles', 'fx-click-confetti', 'fx-card-3d-tilt'],
+    colorFocus: { enabled: true, hex: '#DB2777', name: 'Pink', strength: 80 },
+    appearance: 'dark',
+    mode: 'advanced',
+    templateId: 'shop',
+    lookup: STYLE_BLOCKS_BY_ID,
+  });
+  assert.ok(prompt.includes('Partikel-Spur'));
+  assert.ok(prompt.includes('Klick-Konfetti'));
+  assert.ok(prompt.includes('3D-Karten-Neigung'));
+  assert.ok(prompt.includes('Mausbewegung'));
+  assert.ok(prompt.includes('Pink'));
+  assert.ok(!/stilmixer|stylemixer/i.test(prompt));
+});
+
+test('extended catalog adds exactly 200 unique blocks across all 6 categories with CSS selectors for every effectClass', () => {
+  assert.equal(EXTENDED_STYLE_BLOCKS.length, 200, `Expected 200 extended blocks, got ${EXTENDED_STYLE_BLOCKS.length}`);
+  assert.equal(STYLE_BLOCKS.length, 381, `Expected 381 total blocks, got ${STYLE_BLOCKS.length}`);
+  assert.equal(new Set(STYLE_BLOCKS.map((b) => b.id)).size, STYLE_BLOCKS.length, 'All 381 block IDs must be unique');
+
+  const categories = new Set(EXTENDED_STYLE_BLOCKS.map((b) => b.categoryId));
+  assert.deepEqual(
+    [...categories].sort(),
+    ['backgrounds', 'colors', 'effects', 'shapes', 'styles', 'typography'],
+    'All 6 main categories must receive new blocks',
+  );
+
+  const cssContent = fs.readFileSync(new URL('../index.css', import.meta.url), 'utf8');
+  const missingClasses: string[] = [];
+  for (const block of EXTENDED_STYLE_BLOCKS) {
+    for (const cls of block.effectClasses ?? []) {
+      const selectorPattern = new RegExp(`\\.${cls}(?![\\w-])`);
+      if (!selectorPattern.test(cssContent)) {
+        missingClasses.push(`${block.id}: .${cls}`);
+      }
+    }
+  }
+  assert.deepEqual(missingClasses, [], `Missing CSS rules for extended blocks: ${missingClasses.join(', ')}`);
+
+  const prompt = buildAiDesignPrompt({
+    activeIds: ['era-frutiger-aero', 'surf-clay-3d', 'col-tokyo-night', 'pat-seigaiha'],
+    colorFocus: { enabled: false, hex: '#16A34A', name: 'Grün', strength: 70 },
+    appearance: 'dark',
+    mode: 'advanced',
+    templateId: 'portfolio',
+    lookup: STYLE_BLOCKS_BY_ID,
+  });
+  assert.ok(prompt.includes('Frutiger Aero'));
+  assert.ok(prompt.includes('Knet-Optik'));
+  assert.ok(prompt.includes('Tokio-Nacht'));
+  assert.ok(prompt.includes('Seigaiha-Wellen'));
+  assert.ok(!/stilmixer|stylemixer/i.test(prompt));
+});
+
+test('generateSurpriseState rotates demo template, base color, focus strength, appearance, and blocks on every click', () => {
+  let seed = 0.137;
+  const rng = () => {
+    seed = (seed * 9301 + 49297) % 233280;
+    return seed / 233280;
+  };
+
+  let state = {
+    templateId: 'profile' as const,
+    appearance: 'dark' as const,
+    colorFocus: { enabled: true, hex: '#DB2777', name: 'Pink', strength: 75 },
+    activeIds: ['pat-dot-grid'],
+  };
+
+  const seenTemplates = new Set<string>([state.templateId]);
+  const seenHexes = new Set<string>([state.colorFocus.hex]);
+  const seenStrengths = new Set<number>([state.colorFocus.strength]);
+  const seenAppearances = new Set<string>([state.appearance]);
+  const seenEnabledStates = new Set<boolean>();
+
+  for (let i = 0; i < 24; i++) {
+    const next = generateSurpriseState({
+      blocks: STYLE_BLOCKS,
+      currentTemplateId: state.templateId,
+      currentAppearance: state.appearance,
+      currentColorFocus: state.colorFocus,
+      mode: 'advanced',
+      rng,
+    });
+
+    assert.notEqual(next.templateId, state.templateId, 'Template must switch every single surprise click');
+    assert.ok(next.activeIds.length >= 4, `Expected rich random mix, got ${next.activeIds.length} blocks`);
+    assert.ok(next.colorFocus.strength >= 20 && next.colorFocus.strength <= 100);
+    assert.equal(next.colorFocus.strength % 5, 0);
+    assert.ok(/^#[0-9A-Fa-f]{6}$/.test(next.colorFocus.hex));
+    assert.ok(
+      !(next.activeIds.includes('col-dark') && next.activeIds.includes('col-light')),
+      'Surprise mix must never mix conflicting light and dark polarity blocks',
+    );
+    if (next.activeIds.includes('col-dark') || next.activeIds.includes('col-oled')) {
+      assert.equal(next.appearance, 'dark');
+    }
+    if (next.activeIds.includes('col-light')) {
+      assert.equal(next.appearance, 'light');
+    }
+
+    seenTemplates.add(next.templateId);
+    seenHexes.add(next.colorFocus.hex);
+    seenStrengths.add(next.colorFocus.strength);
+    seenAppearances.add(next.appearance);
+    seenEnabledStates.add(next.colorFocus.enabled);
+    state = next as typeof state;
+  }
+
+  assert.equal(seenTemplates.size, 4, 'All 4 demo templates should be visited across surprise clicks');
+  assert.ok(seenHexes.size >= 5, 'Base color should vary widely across surprise clicks');
+  assert.ok(seenStrengths.size >= 5, 'Focus strength should vary widely across surprise clicks');
+  assert.equal(seenAppearances.size, 2, 'Both light and dark appearances should occur');
+  assert.equal(seenEnabledStates.size, 2, 'Base color focus should sometimes toggle on and off');
+
+  // Simple mode also spins template, color focus, and appearance
+  const simpleNext = generateSurpriseState({
+    blocks: getSimpleModeBlocks(),
+    currentTemplateId: 'shop',
+    currentAppearance: 'light',
+    currentColorFocus: { enabled: false, hex: '#16A34A', name: 'Grün', strength: 75 },
+    mode: 'simple',
+    rng,
+  });
+  assert.notEqual(simpleNext.templateId, 'shop');
+  assert.ok(simpleNext.activeIds.length >= 3 && simpleNext.activeIds.length <= 6);
+  for (const id of simpleNext.activeIds) {
+    assert.ok(SIMPLE_MODE_IDS.includes(id), `Simple mode surprise must stay within SIMPLE_MODE_IDS, got ${id}`);
+  }
+
+  const cf = generateRandomColorFocus({ enabled: true, hex: '#16A34A', name: 'Grün', strength: 75 }, () => 0.5);
+  assert.notEqual(cf.hex.toLowerCase(), '#16a34a');
+
+  // Medium mode surprise stays inside MEDIUM_MODE_IDS and rotates template/color/appearance
+  const mediumNext = generateSurpriseState({
+    blocks: getMediumModeBlocks(),
+    currentTemplateId: 'club',
+    currentAppearance: 'dark',
+    currentColorFocus: { enabled: true, hex: '#DB2777', name: 'Pink', strength: 75 },
+    mode: 'medium',
+    rng,
+  });
+  assert.notEqual(mediumNext.templateId, 'club');
+  assert.ok(mediumNext.activeIds.length >= 4);
+  for (const id of mediumNext.activeIds) {
+    assert.ok(MEDIUM_MODE_IDS.includes(id), `Medium mode surprise must stay within MEDIUM_MODE_IDS, got ${id}`);
+  }
+
+  // AI prompt reflects medium mode explicitly
+  const mediumPrompt = buildAiDesignPrompt({
+    activeIds: mediumNext.activeIds,
+    colorFocus: mediumNext.colorFocus,
+    appearance: mediumNext.appearance,
+    mode: 'medium',
+    templateId: mediumNext.templateId,
+    lookup: STYLE_BLOCKS_BY_ID,
+  });
+  assert.ok(mediumPrompt.includes('Detailgrad: Mittel'));
+  assert.ok(!/stilmixer|stylemixer/i.test(mediumPrompt));
+});
+

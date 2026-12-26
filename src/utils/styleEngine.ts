@@ -3,6 +3,7 @@ import {
   ColorFocusState,
   DemoTemplateId,
   ExperienceMode,
+  InteractiveEffectId,
   MoodTag,
   ReferenceImage,
   StickerIconSpec,
@@ -11,6 +12,7 @@ import {
 } from '../types/style';
 import { STYLE_BLOCKS_BY_ID } from '../data/blocks';
 import { STYLE_CATEGORIES } from '../data/categories';
+import { BASE_COLOR_PRESETS } from '../data/colors';
 import { STICKER_SETS } from '../data/stickers';
 import { DEMO_TEMPLATES } from '../data/templates';
 
@@ -236,6 +238,7 @@ export interface ComposedMix {
   classNames: string[];
   cssVars: Record<string, string>;
   stickerSetIds: string[];
+  interactiveEffectIds: InteractiveEffectId[];
   activeBlocks: StyleBlock[];
   hasColorFocus: boolean;
   focusPalette: ReturnType<typeof computeEffectPalette>;
@@ -262,6 +265,7 @@ export function composeMixStyles(
   ]);
   const cssVars: Record<string, string> = {};
   const stickerSetIds: string[] = [];
+  const interactiveEffectIds: InteractiveEffectId[] = [];
 
   for (const block of activeBlocks) {
     if (block.effectClasses) {
@@ -274,6 +278,9 @@ export function composeMixStyles(
     }
     if (block.stickerSetId && !stickerSetIds.includes(block.stickerSetId)) {
       stickerSetIds.push(block.stickerSetId);
+    }
+    if (block.interactiveEffectId && !interactiveEffectIds.includes(block.interactiveEffectId)) {
+      interactiveEffectIds.push(block.interactiveEffectId);
     }
   }
 
@@ -300,6 +307,7 @@ export function composeMixStyles(
     classNames: Array.from(classSet),
     cssVars,
     stickerSetIds,
+    interactiveEffectIds,
     activeBlocks,
     hasColorFocus: focusPalette.isFocused,
     focusPalette,
@@ -384,7 +392,7 @@ export function generateRandomMix(
     return chosen;
   }
 
-  // 'balanced'
+  // 'balanced' – dreht breit durch fast alle Ebenen inkl. interaktiver Effekte
   const byLayer = (layer: StyleBlock['layer']) => blocks.filter((b) => b.layer === layer);
   const picked: string[] = [];
   const maybeAdd = (arr: StyleBlock[], chance = 1) => {
@@ -393,17 +401,142 @@ export function generateRandomMix(
       if (item && !picked.includes(item.id)) picked.push(item.id);
     }
   };
-  maybeAdd(byLayer('sticker'), 0.65);
-  maybeAdd(byLayer('pattern'), 0.6);
-  maybeAdd(byLayer('light'), 0.55);
-  maybeAdd(byLayer('surface'), 0.7);
+  maybeAdd(byLayer('sticker'), 0.6);
+  maybeAdd(byLayer('pattern'), 0.7);
+  maybeAdd(byLayer('light'), 0.65);
+  maybeAdd(byLayer('interactive'), 0.7);
+  maybeAdd(byLayer('surface'), 0.75);
   maybeAdd(byLayer('era'), 0.85);
-  maybeAdd(byLayer('theme'), 0.8);
+  maybeAdd(byLayer('theme'), 0.85);
   maybeAdd(byLayer('radius'), 0.85);
-  maybeAdd(byLayer('border'), 0.5);
+  maybeAdd(byLayer('border'), 0.65);
+  maybeAdd(byLayer('shadow'), 0.65);
   maybeAdd(byLayer('font'), 0.75);
-  maybeAdd(byLayer('motion'), 0.65);
+  maybeAdd(byLayer('case'), 0.55);
+  maybeAdd(byLayer('spacing'), 0.35);
+  maybeAdd(byLayer('layout'), 0.55);
+  maybeAdd(byLayer('density'), 0.45);
+  maybeAdd(byLayer('motion'), 0.7);
   return picked;
+}
+
+const ALL_DEMO_TEMPLATE_IDS = Object.keys(DEMO_TEMPLATES) as DemoTemplateId[];
+
+/**
+ * Erzeugt eine zufällige Grundfarbe samt Fokus-Stärke.
+ * - ~82 % aktiv mit Presets oder freier kräftiger Zufallsfarbe (damit man den Wechsel sofort sieht)
+ * - ~18 % deaktiviert für volles freies Regenbogen-Spektrum
+ * - Vermeidet möglichst denselben Hex-Wert direkt hintereinander.
+ */
+export function generateRandomColorFocus(
+  current: ColorFocusState,
+  rng: () => number = Math.random,
+): ColorFocusState {
+  const enabled = rng() >= 0.18;
+  const useCustomHex = rng() < 0.22;
+
+  let hex: string;
+  let name: string;
+
+  if (useCustomHex) {
+    const hue = Math.floor(rng() * 360);
+    const sat = 68 + Math.floor(rng() * 28); // 68–95 %
+    const light = 40 + Math.floor(rng() * 18); // 40–57 %
+    hex = hslToHex(hue, sat, light).toUpperCase();
+    name = 'Eigene Farbe';
+  } else {
+    const currentHex = current.hex.toLowerCase();
+    const candidates = BASE_COLOR_PRESETS.filter((p) => p.hex.toLowerCase() !== currentHex);
+    const chosen = pickRandom(candidates.length > 0 ? candidates : BASE_COLOR_PRESETS, rng) ?? BASE_COLOR_PRESETS[0];
+    hex = chosen.hex;
+    name = chosen.name;
+  }
+
+  // Fokus-Stärke in sauberen 5-%-Schritten zwischen 20 % und 100 %
+  const strength = 20 + Math.floor(rng() * 17) * 5;
+
+  return {
+    enabled,
+    hex,
+    name,
+    strength,
+  };
+}
+
+export interface SurpriseStateInput {
+  blocks: StyleBlock[];
+  currentTemplateId: DemoTemplateId;
+  currentAppearance: AppearanceMode;
+  currentColorFocus: ColorFocusState;
+  mode: ExperienceMode;
+  rng?: () => number;
+}
+
+export interface SurpriseStateResult {
+  activeIds: string[];
+  templateId: DemoTemplateId;
+  appearance: AppearanceMode;
+  colorFocus: ColorFocusState;
+}
+
+/**
+ * „Überrasch mich“-Volldreh: Wechselt wirklich an ALLEM gleichzeitig –
+ * andere Demo-Webseite, Hell/Dunkel-Modus, Grundfarbe & Fokus-Stärke
+ * sowie eine komplett neue Baustein-Kombination (inkl. interaktiver Effekte).
+ */
+export function generateSurpriseState({
+  blocks,
+  currentTemplateId,
+  currentColorFocus,
+  mode,
+  rng = Math.random,
+}: SurpriseStateInput): SurpriseStateResult {
+  // 1. Immer zu einer anderen Demo-Webseite springen
+  const otherTemplates = ALL_DEMO_TEMPLATE_IDS.filter((id) => id !== currentTemplateId);
+  const templateId = pickRandom(otherTemplates.length > 0 ? otherTemplates : ALL_DEMO_TEMPLATE_IDS, rng) ?? currentTemplateId;
+
+  // 2. Bausteine breit neu auswürfeln
+  let activeIds: string[];
+  if (mode === 'simple') {
+    const shuffled = [...blocks].sort(() => rng() - 0.5);
+    const count = 3 + Math.floor(rng() * 4); // 3 bis 6
+    activeIds = shuffled.slice(0, Math.min(count, shuffled.length)).map((b) => b.id);
+  } else {
+    const roll = rng();
+    const strategy: 'balanced' | 'wild' | 'onePerCategory' =
+      roll < 0.55 ? 'balanced' : roll < 0.85 ? 'wild' : 'onePerCategory';
+    activeIds = generateRandomMix(blocks, strategy, rng);
+    // Bei 'wild' oder 'onePerCategory' oft zusätzlich einen interaktiven Effekt dazumischen
+    if (strategy !== 'balanced' && rng() < 0.65) {
+      const interactivePool = blocks.filter((b) => b.layer === 'interactive' && !activeIds.includes(b.id));
+      const bonusFx = pickRandom(interactivePool, rng);
+      if (bonusFx) activeIds = [...activeIds, bonusFx.id];
+    }
+  }
+
+  // 3. Hell/Dunkel zufällig drehen & mit ggf. gezogenen Polaritäts-Bausteinen synchron halten
+  let appearance: AppearanceMode = rng() < 0.5 ? 'light' : 'dark';
+  const hasDarkBlock = activeIds.some((id) => DARK_POLARITY_IDS.has(id));
+  const hasLightBlock = activeIds.some((id) => LIGHT_POLARITY_IDS.has(id));
+  if (hasDarkBlock && hasLightBlock) {
+    activeIds = activeIds.filter((id) =>
+      appearance === 'dark' ? !LIGHT_POLARITY_IDS.has(id) : !DARK_POLARITY_IDS.has(id),
+    );
+  } else if (hasDarkBlock) {
+    appearance = 'dark';
+  } else if (hasLightBlock) {
+    appearance = 'light';
+  }
+
+  // 4. Grundfarbe & Fokus-Stärke ebenfalls zufällig neu würfeln
+  const colorFocus = generateRandomColorFocus(currentColorFocus, rng);
+
+  return {
+    activeIds,
+    templateId,
+    appearance,
+    colorFocus,
+  };
 }
 
 /**
@@ -524,6 +657,7 @@ const LAYER_ROLE_LABELS: Record<NonNullable<StyleBlock['layer']>, string> = {
   pattern: 'Seitenhintergrund-Muster',
   sticker: 'Dekorative Hintergrund-Sticker',
   light: 'Licht- und Farbeffekt',
+  interactive: 'Interaktiver Effekt (reagiert auf Maus, Klick, Hover oder Scroll)',
   surface: 'Material & Oberfläche von Karten, Boxen und Navigation',
   era: 'Gesamt-Stilrichtung & Gestaltungssprache',
   theme: 'Stil-Charakter & Farbwirkung',
@@ -636,6 +770,33 @@ function describeEffectDetails(
     notes.push('Auffälliger Diagonal-Lichtglanz bzw. Spiegel-Highlight über Karten und Buttons.');
   }
 
+  // Interaktive Maus-, Klick-, Hover- & Scroll-Effekte
+  if (block.interactiveEffectId) {
+    const interactiveMap: Record<InteractiveEffectId, string> = {
+      'cursor-particles': `Kleine leuchtende Partikel folgen sanft der Mausbewegung (${focusNote}).`,
+      'cursor-sparkles': `Funkelnde Vier-Zack-Sterne erscheinen beim Bewegen der Maus (${focusNote}).`,
+      'click-confetti': `Bei jedem Klick sprüht ein kurzes Konfetti-Feuerwerk aus kleinen bunten Rechtecken (${focusNote}).`,
+      'click-ripple': `Konzentrische Wasser-Wellenringe dehnen sich vom Klickpunkt aus (${focusNote}).`,
+      'cursor-spotlight': `Ein weicher Lichtkegel folgt dem Mauszeiger über der Seite (${focusNote}).`,
+      'cursor-flashlight': 'Eine dezente Abdunkelung wird rund um die Maus wie mit einer Taschenlampe aufgehellt.',
+      'cursor-bubbles': 'Durchscheinende Seifenblasen steigen beim Bewegen der Maus leicht wackelnd nach oben.',
+      'cursor-hearts': `Kleine schwebende Herzen begleiten die Mausspur (${focusNote}).`,
+      'cursor-snow': 'Feine Schneeflocken rieseln herab und werden von der Maus sanft weggedrückt.',
+      'cursor-fireflies': 'Warm leuchtende Glühwürmchen schweben locker in Richtung der Mausposition.',
+      'cursor-comet': `Ein geschmeidiger, leuchtender Kometen-Schweif zieht hinter dem Cursor her (${focusNote}).`,
+      'cursor-aurora-orb': `Eine weich verschwommene Farb-Aura folgt dem Cursor im Hintergrund (${focusNote}).`,
+      'cursor-electric': `Kleine elektrische Blitz-Linien funkeln rund um den Cursor und verstärkt bei Klicks (${focusNote}).`,
+      'cursor-matrix': `Kleine quadratische Pixel-Partikel rieseln bei Mausbewegung nach unten (${focusNote}).`,
+      'cursor-petals': `Zarte, sich drehende Blütenblätter trudeln sanft aus der Mausspur (${focusNote}).`,
+      'cursor-orbit': `Mehrere feine Lichtpunkte umkreisen ruhig die aktuelle Cursor-Position (${focusNote}).`,
+      'card-3d-tilt': 'Karten kippen beim Überfahren mit der Maus dezent in 3D-Perspektive samt leichtem Glanzpunkt.',
+      'card-magnetic': `Karten und Buttons ziehen beim Überfahren leicht zum Cursor hin und leuchten am Rand (${focusNote}).`,
+      'scroll-progress': `Eine feine Fortschrittsleiste am oberen Rand wächst beim Scrollen flüssig mit (${focusNote}).`,
+      'click-shockwave': `Beim Klick breitet sich eine kräftige Schockwelle mit kurzem Farb-Split-Impuls aus (${focusNote}).`,
+    };
+    notes.push(interactiveMap[block.interactiveEffectId]);
+  }
+
   return notes;
 }
 
@@ -746,7 +907,9 @@ export function buildAiDesignPrompt(input: AiDesignPromptInput): string {
     '1. Rahmenbedingungen & Darstellung',
     input.mode === 'simple'
       ? '- Detailgrad: Einfach (klare, reduzierte Umsetzung mit Fokus auf die unten genannten Kern-Merkmale – ruhig, aufgeräumt und nicht überladen).'
-      : '- Detailgrad: Erweitert (vollständige, detailreiche Umsetzung aller unten aufgeführten Stile, Effekte, Sticker und Feinabstimmungen).',
+      : input.mode === 'medium'
+        ? '- Detailgrad: Mittel (ausgewogene, vielseitige Umsetzung mit den ausgewählten Kern-Stilen, Effekten und Details – charakterstark, aber gut strukturiert).'
+        : '- Detailgrad: Erweitert (vollständige, detailreiche Umsetzung aller unten aufgeführten Stile, Effekte, Sticker und Feinabstimmungen).',
     `- Helligkeit / Modus: ${
       isDark
         ? 'Dunkel (Dark Mode) – dunkle Grundflächen mit heller, sehr gut lesbarer Schrift und sauberem Kontrast auf allen Karten, Buttons und Eingabefeldern.'

@@ -16,9 +16,9 @@ export interface SimpleModeGroup {
 }
 
 /**
- * Kuratierte Auswahl für den Modus „Einfach" (26 sofort verständliche Grund-Bausteine).
+ * Kuratierte Auswahl für den Modus „Einfach" (25 sofort verständliche Grund-Bausteine).
  * Alle IDs verweisen direkt auf echte Einträge in `STYLE_BLOCKS`, sodass beim Wechsel
- * nach „Erweitert" oder zurück kein einziger aktiver Baustein verloren geht.
+ * nach „Mittel" / „Erweitert" oder zurück kein einziger aktiver Baustein verloren geht.
  */
 export const SIMPLE_MODE_GROUPS: SimpleModeGroup[] = [
   {
@@ -61,7 +61,6 @@ export const SIMPLE_MODE_GROUPS: SimpleModeGroup[] = [
     title: 'Form & Schrift',
     items: [
       { blockId: 'shp-sharp', label: 'Eckig', hint: 'Klare Kanten' },
-      { blockId: 'shp-rounded-sm', label: 'Leicht rund', hint: 'Ausgewogene Ecken' },
       { blockId: 'shp-rounded-xl', label: 'Sehr rund', hint: 'Weiche Karten' },
       { blockId: 'shp-pill', label: 'Voll-Rund', hint: 'Runde Buttons' },
       { blockId: 'brd-thick', label: 'Dicke Rahmen', hint: 'Kräftige Linien' },

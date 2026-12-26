@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { STYLE_BLOCKS, STYLE_BLOCKS_BY_ID } from './data/blocks';
 import { DEFAULT_COLOR_FOCUS } from './data/colors';
+import { getMediumModeBlocks } from './data/mediumMode';
 import { getSimpleModeBlocks } from './data/simpleMode';
 import { DEMO_TEMPLATE_LIST } from './data/templates';
 import {
@@ -30,6 +31,7 @@ import {
 import {
   applyAppearanceSwitch,
   generateRandomMix,
+  generateSurpriseState,
   toggleBlockWithAppearance,
 } from './utils/styleEngine';
 import { DemoPreview } from './components/DemoPreview';
@@ -85,11 +87,12 @@ function loadInitialMode(): { mode: ExperienceMode; showChooser: boolean } {
   try {
     const params = new URLSearchParams(window.location.search);
     if (params.get('mode') === 'simple') return { mode: 'simple', showChooser: false };
+    if (params.get('mode') === 'medium') return { mode: 'medium', showChooser: false };
     if (params.get('mode') === 'advanced') return { mode: 'advanced', showChooser: false };
     if (params.get('autostart') === '1') return { mode: 'advanced', showChooser: false };
 
     const saved = window.localStorage.getItem(MODE_STORAGE_KEY);
-    if (saved === 'simple' || saved === 'advanced') {
+    if (saved === 'simple' || saved === 'medium' || saved === 'advanced') {
       return { mode: saved, showChooser: false };
     }
   } catch {
@@ -188,19 +191,28 @@ export default function App() {
   };
 
   const handleSurprise = () => {
-    if (mode === 'simple') {
-      const pool = getSimpleModeBlocks();
-      const shuffled = [...pool].sort(() => Math.random() - 0.5);
-      const count = 3 + Math.floor(Math.random() * 3);
-      setActiveIds(shuffled.slice(0, count).map((b) => b.id));
-      return;
-    }
-    const randomStrategy = Math.random() < 0.5 ? 'balanced' : 'wild';
-    setActiveIds(generateRandomMix(STYLE_BLOCKS, randomStrategy));
+    const pool =
+      mode === 'simple'
+        ? getSimpleModeBlocks()
+        : mode === 'medium'
+          ? getMediumModeBlocks()
+          : STYLE_BLOCKS;
+    const next = generateSurpriseState({
+      blocks: pool,
+      currentTemplateId: templateId,
+      currentAppearance: appearance,
+      currentColorFocus: colorFocus,
+      mode,
+    });
+    setActiveIds(next.activeIds);
+    setTemplateId(next.templateId);
+    setAppearance(next.appearance);
+    setColorFocus(next.colorFocus);
   };
 
   const handleOnePerCategory = () => {
-    setActiveIds(generateRandomMix(STYLE_BLOCKS, 'onePerCategory'));
+    const pool = mode === 'medium' ? getMediumModeBlocks() : STYLE_BLOCKS;
+    setActiveIds(generateRandomMix(pool, 'onePerCategory'));
   };
 
   const handleReset = () => {
@@ -252,9 +264,9 @@ export default function App() {
       data-appearance={appearance}
     >
       {/* Sticky RGB-Cockpit-Headerbar mit Logo, Gradient-Titel, Modus- & Theme-Schalter */}
-      <header className="sticky top-0 sm-header-rgb-bar h-14 shrink-0 bg-white/80 dark:bg-slate-900/75 backdrop-blur-md border-b border-slate-200/80 dark:border-white/10 px-2.5 sm:px-4 lg:px-5 flex items-center justify-between gap-1.5 sm:gap-3 transition-colors z-30">
+      <header className="sticky top-0 sm-header-rgb-bar h-14 shrink-0 bg-white/80 dark:bg-slate-900/75 backdrop-blur-md border-b border-slate-200/80 dark:border-white/10 px-2 sm:px-4 lg:px-5 flex items-center justify-between gap-1 sm:gap-3 transition-colors z-30">
         <div className="flex items-center gap-1.5 sm:gap-3 min-w-0 shrink-0">
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <div className="flex items-center gap-1 sm:gap-2 shrink-0">
             <span
               className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-white/90 dark:bg-slate-950/80 border border-slate-200/90 dark:border-white/15 shadow-[0_2px_10px_rgba(139,92,246,0.18)] dark:shadow-[0_0_16px_rgba(6,182,212,0.25)] flex items-center justify-center shrink-0"
               aria-hidden="true"
@@ -274,41 +286,41 @@ export default function App() {
                 />
               </svg>
             </span>
-            <h1 className="font-display-ui font-extrabold text-base sm:text-xl tracking-tight sm-rgb-text whitespace-nowrap shrink-0">
+            <h1 className="hidden sm:block font-display-ui font-extrabold text-base sm:text-xl tracking-tight sm-rgb-text whitespace-nowrap shrink-0">
               StilMixer
             </h1>
           </div>
 
-          {/* Immer sichtbarer Modus-Umschalter: Einfach | Erweitert */}
+          {/* Immer sichtbarer Modus-Umschalter: Einfach | Mittel | Erweitert */}
           <div
             className="flex items-center bg-slate-100/90 dark:bg-slate-800/75 p-0.5 rounded-xl border border-slate-200/80 dark:border-white/10"
             role="group"
             aria-label="Modus wechseln"
           >
-            <button
-              type="button"
-              onClick={() => handleSelectMode('simple')}
-              aria-pressed={isSimple}
-              className={`px-1.5 sm:px-2.5 py-1 text-[11px] font-semibold rounded-lg transition-all whitespace-nowrap cursor-pointer ${
-                isSimple
-                  ? 'sm-rgb-btn-primary'
-                  : 'text-slate-600 dark:text-[#94a3b8] hover:text-[#0f172a] dark:hover:text-[#f8fafc]'
-              }`}
-            >
-              Einfach
-            </button>
-            <button
-              type="button"
-              onClick={() => handleSelectMode('advanced')}
-              aria-pressed={!isSimple}
-              className={`px-1.5 sm:px-2.5 py-1 text-[11px] font-semibold rounded-lg transition-all whitespace-nowrap cursor-pointer ${
-                !isSimple
-                  ? 'sm-rgb-btn-primary'
-                  : 'text-slate-600 dark:text-[#94a3b8] hover:text-[#0f172a] dark:hover:text-[#f8fafc]'
-              }`}
-            >
-              Erweitert
-            </button>
+            {(
+              [
+                { id: 'simple', label: 'Einfach' },
+                { id: 'medium', label: 'Mittel' },
+                { id: 'advanced', label: 'Erweitert' },
+              ] as { id: ExperienceMode; label: string }[]
+            ).map(({ id, label }) => {
+              const active = mode === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => handleSelectMode(id)}
+                  aria-pressed={active}
+                  className={`px-1.5 sm:px-2.5 py-1 text-[10.5px] sm:text-[11px] font-semibold rounded-lg transition-all whitespace-nowrap cursor-pointer ${
+                    active
+                      ? 'sm-rgb-btn-primary'
+                      : 'text-slate-600 dark:text-[#94a3b8] hover:text-[#0f172a] dark:hover:text-[#f8fafc]'
+                  }`}
+                >
+                  {label}
+                </button>
+              );
+            })}
           </div>
         </div>
 

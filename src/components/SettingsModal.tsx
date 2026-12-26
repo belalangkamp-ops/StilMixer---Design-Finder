@@ -1,5 +1,8 @@
 import React, { useEffect } from 'react';
 import { ExternalLink, Moon, Settings, Sun, X } from 'lucide-react';
+import { STYLE_BLOCKS } from '../data/blocks';
+import { MEDIUM_MODE_IDS } from '../data/mediumMode';
+import { SIMPLE_MODE_IDS } from '../data/simpleMode';
 import { AppearanceMode, ExperienceMode } from '../types/style';
 
 export const DEPLOY_WORKFLOW_URL =
@@ -17,7 +20,7 @@ interface SettingsModalProps {
 /**
  * Einstellungs-Dialog im RGB-Cockpit-Look:
  * - Darstellung (Hell / Dunkel)
- * - Ansichtsmodus (Einfach / Erweitert)
+ * - Ansichtsmodus (Einfach / Mittel / Erweitert)
  * - Updates & Deploy-Status mit Live-Workflow-Nummer und direktem GitHub-Actions-Link
  */
 export const SettingsModal: React.FC<SettingsModalProps> = ({
@@ -40,7 +43,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   if (!open) return null;
 
   const isDark = appearance === 'dark';
-  const isSimple = mode === 'simple';
   const appVersionLabel = `Version: #${import.meta.env.VITE_APP_VERSION || 'lokal'}`;
 
   return (
@@ -135,7 +137,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 Arbeitsmodus
               </h3>
               <p className="text-xs text-slate-600 dark:text-[#94a3b8] mt-0.5">
-                Zwischen kompakter Grundauswahl und allen 161 Bausteinen umschalten.
+                Einfach ({SIMPLE_MODE_IDS.length}), Mittel ({MEDIUM_MODE_IDS.length}) oder alle {STYLE_BLOCKS.length} Bausteine.
               </p>
             </div>
             <div
@@ -143,30 +145,30 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               role="group"
               aria-label="Arbeitsmodus in Einstellungen"
             >
-              <button
-                type="button"
-                onClick={() => onSelectMode('simple')}
-                aria-pressed={isSimple}
-                className={`px-2.5 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer whitespace-nowrap ${
-                  isSimple
-                    ? 'sm-rgb-btn-primary'
-                    : 'text-slate-600 dark:text-[#94a3b8] hover:text-[#0f172a] dark:hover:text-[#f8fafc]'
-                }`}
-              >
-                Einfach
-              </button>
-              <button
-                type="button"
-                onClick={() => onSelectMode('advanced')}
-                aria-pressed={!isSimple}
-                className={`px-2.5 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer whitespace-nowrap ${
-                  !isSimple
-                    ? 'sm-rgb-btn-primary'
-                    : 'text-slate-600 dark:text-[#94a3b8] hover:text-[#0f172a] dark:hover:text-[#f8fafc]'
-                }`}
-              >
-                Erweitert
-              </button>
+              {(
+                [
+                  { id: 'simple', label: 'Einfach' },
+                  { id: 'medium', label: 'Mittel' },
+                  { id: 'advanced', label: 'Erweitert' },
+                ] as { id: ExperienceMode; label: string }[]
+              ).map(({ id, label }) => {
+                const active = mode === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => onSelectMode(id)}
+                    aria-pressed={active}
+                    className={`px-2.5 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer whitespace-nowrap ${
+                      active
+                        ? 'sm-rgb-btn-primary'
+                        : 'text-slate-600 dark:text-[#94a3b8] hover:text-[#0f172a] dark:hover:text-[#f8fafc]'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
             </div>
           </div>
 

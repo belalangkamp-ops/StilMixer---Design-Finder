@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Check, ChevronDown, ChevronRight, Search, SlidersHorizontal, X } from 'lucide-react';
 import { STYLE_BLOCKS, STYLE_BLOCKS_BY_ID } from '../data/blocks';
 import { MOOD_OPTIONS, STYLE_CATEGORIES } from '../data/categories';
+import { MEDIUM_MODE_IDS, MEDIUM_MODE_ID_SET, getMediumModeBlocks } from '../data/mediumMode';
 import { SIMPLE_MODE_GROUPS, SIMPLE_MODE_IDS } from '../data/simpleMode';
 import { ColorFocusState, ExperienceMode, MoodTag, StyleBlock, StyleCategoryId } from '../types/style';
 import { filterBlocks } from '../utils/styleEngine';
@@ -17,9 +18,10 @@ interface MixerSidebarProps {
 }
 
 /**
- * Komfortable Auswahl-Oberfläche mit zwei Erfahrungsstufen:
- * - „Einfach": 26 leicht verständliche Grund-Bausteine + optionale Grundfarbe
- * - „Erweitert": Alle 161+ Bausteine, Suche, Stimmungsfilter, Tabs & Akkordeons
+ * Komfortable Auswahl-Oberfläche mit drei Erfahrungsstufen:
+ * - „Einfach": 25 leicht verständliche Grund-Bausteine + optionale Grundfarbe
+ * - „Mittel": 100 kuratierte Favoriten quer durch alle 6 Kategorien inkl. Suche & Filter
+ * - „Erweitert": Alle Bausteine, Suche, Stimmungsfilter, Tabs & Akkordeons
  */
 export const MixerSidebar: React.FC<MixerSidebarProps> = ({
   mode,
@@ -38,6 +40,7 @@ export const MixerSidebar: React.FC<MixerSidebarProps> = ({
     'hobby-stickers': true,
     patterns: false,
     'light-fx': true,
+    'interactive-fx': true,
     'glass-surfaces': true,
     'modern-clean': true,
     'retro-pop': true,
@@ -53,15 +56,33 @@ export const MixerSidebar: React.FC<MixerSidebarProps> = ({
   });
 
   const activeSet = new Set(activeIds);
+  const isMedium = mode === 'medium';
+  const availableBlocks = isMedium ? getMediumModeBlocks() : STYLE_BLOCKS;
   const isCrossCategoryMode = Boolean(searchQuery.trim() || selectedMood || onlyActive);
 
-  const filtered = filterBlocks(STYLE_BLOCKS, {
+  const filtered = filterBlocks(availableBlocks, {
     categoryId: selectedCategory,
     search: searchQuery,
     mood: selectedMood,
     onlyActive,
     activeIds,
   });
+
+  // Bei „Nur aktive" in Mittel auch aktive Bausteine aus Erweitert anzeigen, damit nichts verschwindet
+  const filteredWithHiddenActive =
+    isMedium && onlyActive
+      ? filterBlocks(STYLE_BLOCKS, {
+          categoryId: selectedCategory,
+          search: searchQuery,
+          mood: selectedMood,
+          onlyActive: true,
+          activeIds,
+        })
+      : filtered;
+
+  const extraFromAdvancedCount = isMedium
+    ? activeIds.filter((id) => !MEDIUM_MODE_ID_SET.has(id)).length
+    : 0;
 
   const toggleSubgroup = (subId: string) => {
     setOpenSubgroups((prev) => ({ ...prev, [subId]: !prev[subId] }));
@@ -208,28 +229,59 @@ export const MixerSidebar: React.FC<MixerSidebarProps> = ({
           ))}
         </div>
 
-        {/* Kompakter Wechsel zu „Erweitert" */}
-        <div className="px-4 py-2.5 border-t border-slate-200/80 dark:border-white/10 bg-white/55 dark:bg-slate-950/35 flex items-center justify-between gap-2">
-          <span className="text-[11px] text-slate-600 dark:text-[#94a3b8]">
-            Einfach · {SIMPLE_MODE_IDS.length} Grund-Optionen
+        {/* Kompakter Wechsel zu „Mittel" oder „Erweitert" */}
+        <div className="px-3.5 py-2.5 border-t border-slate-200/80 dark:border-white/10 bg-white/55 dark:bg-slate-950/35 flex items-center justify-between gap-2">
+          <span className="text-[11px] text-slate-600 dark:text-[#94a3b8] whitespace-nowrap">
+            Einfach · {SIMPLE_MODE_IDS.length} Optionen
           </span>
-          <button
-            type="button"
-            onClick={() => onSwitchMode('advanced')}
-            className="inline-flex items-center gap-1 text-[11px] font-semibold text-cyan-600 dark:text-cyan-400 hover:underline whitespace-nowrap cursor-pointer"
-          >
-            <SlidersHorizontal className="w-3 h-3" aria-hidden="true" />
-            Alle {STYLE_BLOCKS.length} zeigen
-          </button>
+          <div className="flex items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => onSwitchMode('medium')}
+              className="text-[11px] font-semibold text-violet-600 dark:text-violet-400 hover:underline whitespace-nowrap cursor-pointer"
+            >
+              Mittel ({MEDIUM_MODE_IDS.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => onSwitchMode('advanced')}
+              className="inline-flex items-center gap-1 text-[11px] font-semibold text-cyan-600 dark:text-cyan-400 hover:underline whitespace-nowrap cursor-pointer"
+            >
+              <SlidersHorizontal className="w-3 h-3" aria-hidden="true" />
+              Alle {STYLE_BLOCKS.length}
+            </button>
+          </div>
         </div>
       </aside>
     );
   }
 
   return (
-    <aside className="flex flex-col h-full bg-transparent min-h-0 transition-colors" data-testid="sidebar-advanced">
+    <aside
+      className="flex flex-col h-full bg-transparent min-h-0 transition-colors"
+      data-testid={isMedium ? 'sidebar-medium' : 'sidebar-advanced'}
+    >
       {/* Optionale Grundfarbe */}
       <ColorFocusPanel colorFocus={colorFocus} onChange={onChangeColorFocus} />
+
+      {/* Hinweis in „Mittel", falls zusätzliche Bausteine aus „Erweitert" aktiv geblieben sind */}
+      {isMedium && extraFromAdvancedCount > 0 && (
+        <div className="mx-3 mt-3 px-3 py-2 rounded-xl bg-violet-500/10 border border-violet-500/30 text-[11px] text-violet-800 dark:text-violet-200 flex items-center justify-between gap-2">
+          <span>
+            + {extraFromAdvancedCount}{' '}
+            {extraFromAdvancedCount === 1
+              ? 'Profi-Baustein bleibt aktiv'
+              : 'Profi-Bausteine bleiben aktiv'}
+          </span>
+          <button
+            type="button"
+            onClick={() => onSwitchMode('advanced')}
+            className="font-semibold underline whitespace-nowrap cursor-pointer"
+          >
+            Alle zeigen
+          </button>
+        </div>
+      )}
 
       {/* Suche & Filter */}
       <div className="px-4 py-3 border-b border-slate-200/80 dark:border-white/10 space-y-2.5 bg-white/40 dark:bg-slate-900/40">
@@ -302,7 +354,7 @@ export const MixerSidebar: React.FC<MixerSidebarProps> = ({
         >
           {STYLE_CATEGORIES.map((cat) => {
             const isSelected = selectedCategory === cat.id;
-            const catActiveCount = STYLE_BLOCKS.filter(
+            const catActiveCount = availableBlocks.filter(
               (b) => b.categoryId === cat.id && activeSet.has(b.id),
             ).length;
             return (
@@ -332,7 +384,7 @@ export const MixerSidebar: React.FC<MixerSidebarProps> = ({
           <>
             <div className="flex items-center justify-between px-1">
               <span className="text-[11px] font-medium text-slate-600 dark:text-[#94a3b8]">
-                {filtered.length} {filtered.length === 1 ? 'Treffer' : 'Treffer'}
+                {filteredWithHiddenActive.length} {filteredWithHiddenActive.length === 1 ? 'Treffer' : 'Treffer'}
                 {onlyActive ? ' · nur aktive Bausteine' : ''}
               </span>
               {(searchQuery || selectedMood || onlyActive) && (
@@ -349,7 +401,7 @@ export const MixerSidebar: React.FC<MixerSidebarProps> = ({
                 </button>
               )}
             </div>
-            {filtered.length === 0 ? (
+            {filteredWithHiddenActive.length === 0 ? (
               <div className="text-center py-10 px-4">
                 <p className="text-sm font-medium text-[#0f172a] dark:text-[#f8fafc]">
                   {onlyActive && activeIds.length === 0
@@ -363,7 +415,7 @@ export const MixerSidebar: React.FC<MixerSidebarProps> = ({
                 </p>
               </div>
             ) : (
-              <div className="space-y-1.5">{filtered.map(renderBlockCard)}</div>
+              <div className="space-y-1.5">{filteredWithHiddenActive.map(renderBlockCard)}</div>
             )}
           </>
         ) : (
@@ -374,6 +426,7 @@ export const MixerSidebar: React.FC<MixerSidebarProps> = ({
               </p>
               {activeCategoryObj.subgroups.map((sub) => {
                 const items = filtered.filter((b) => b.subgroupId === sub.id);
+                if (items.length === 0) return null;
                 const isOpen = Boolean(openSubgroups[sub.id]);
                 const subActiveCount = items.filter((b) => activeSet.has(b.id)).length;
                 return (
@@ -418,9 +471,22 @@ export const MixerSidebar: React.FC<MixerSidebarProps> = ({
       </div>
 
       {/* Cockpit-Statuszeile unten */}
-      <div className="px-4 py-2 border-t border-slate-200/80 dark:border-white/10 bg-white/55 dark:bg-slate-950/35 text-[11px] text-slate-600 dark:text-[#94a3b8] flex items-center justify-between">
-        <span>{STYLE_BLOCKS.length} Bausteine verfügbar</span>
-        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-white/75 dark:bg-slate-800/70 border border-slate-200/80 dark:border-white/10 font-mono-ui font-semibold text-[#0f172a] dark:text-[#f8fafc]">
+      <div className="px-4 py-2 border-t border-slate-200/80 dark:border-white/10 bg-white/55 dark:bg-slate-950/35 text-[11px] text-slate-600 dark:text-[#94a3b8] flex items-center justify-between gap-2">
+        {isMedium ? (
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="truncate">Mittel · {MEDIUM_MODE_IDS.length} Bausteine</span>
+            <button
+              type="button"
+              onClick={() => onSwitchMode('advanced')}
+              className="text-cyan-600 dark:text-cyan-400 font-semibold hover:underline whitespace-nowrap cursor-pointer"
+            >
+              Alle {STYLE_BLOCKS.length} zeigen
+            </button>
+          </div>
+        ) : (
+          <span>{STYLE_BLOCKS.length} Bausteine verfügbar</span>
+        )}
+        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-white/75 dark:bg-slate-800/70 border border-slate-200/80 dark:border-white/10 font-mono-ui font-semibold text-[#0f172a] dark:text-[#f8fafc] shrink-0">
           <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shadow-[0_0_8px_#10b981]" aria-hidden="true" />
           {activeIds.length} aktiv
         </span>

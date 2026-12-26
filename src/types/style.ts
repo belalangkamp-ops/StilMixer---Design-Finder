@@ -26,7 +26,7 @@ export type DemoTemplateId = 'profile' | 'club' | 'portfolio' | 'shop';
 
 export type DeviceMode = 'desktop' | 'tablet' | 'mobile';
 
-export type ExperienceMode = 'simple' | 'advanced';
+export type ExperienceMode = 'simple' | 'medium' | 'advanced';
 
 export type AppearanceMode = 'light' | 'dark';
 
@@ -43,6 +43,28 @@ export interface StyleCategory {
   description: string;
   subgroups: StyleSubgroup[];
 }
+
+export type InteractiveEffectId =
+  | 'cursor-particles'
+  | 'cursor-sparkles'
+  | 'click-confetti'
+  | 'click-ripple'
+  | 'cursor-spotlight'
+  | 'cursor-flashlight'
+  | 'cursor-bubbles'
+  | 'cursor-hearts'
+  | 'cursor-snow'
+  | 'cursor-fireflies'
+  | 'cursor-comet'
+  | 'cursor-aurora-orb'
+  | 'cursor-electric'
+  | 'cursor-matrix'
+  | 'cursor-petals'
+  | 'cursor-orbit'
+  | 'card-3d-tilt'
+  | 'card-magnetic'
+  | 'scroll-progress'
+  | 'click-shockwave';
 
 export interface StyleBlock {
   /** Eindeutige ID, z. B. "sticker-trampoline" oder "fx-liquid-glass" */
@@ -61,6 +83,8 @@ export interface StyleBlock {
   moods: MoodTag[];
   /** Optionales Sticker-Set für den Hintergrund */
   stickerSetId?: string;
+  /** Optionaler interaktiver Maus-/Klick-/Scroll-Effekt */
+  interactiveEffectId?: InteractiveEffectId;
   /** Optionale CSS-Klassen, die auf den Vorschau-Container (.sm-preview) gelegt werden */
   effectClasses?: string[];
   /** Optionale CSS-Variablen, die auf die Vorschau wirken */
@@ -78,6 +102,7 @@ export interface StyleBlock {
     | 'pattern'
     | 'sticker'
     | 'light'
+    | 'interactive'
     | 'surface'
     | 'era'
     | 'theme'
