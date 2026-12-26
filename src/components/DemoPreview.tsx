@@ -96,7 +96,9 @@ export const DemoPreview: React.FC<DemoPreviewProps> = ({
     >
       <div
         ref={previewRef}
-        className={`${composed.classNames.join(' ')} rounded-2xl border border-black/10 dark:border-white/15 shadow-sm`}
+        className={`${composed.classNames.join(' ')} rounded-2xl border ${
+          appearance === 'dark' ? 'border-white/15' : 'border-black/10'
+        } shadow-sm`}
         style={composed.cssVars as React.CSSProperties}
         data-testid={compact ? undefined : 'demo-preview-canvas'}
         data-template={templateId}

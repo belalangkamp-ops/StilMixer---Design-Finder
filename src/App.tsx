@@ -44,6 +44,7 @@ import { SettingsModal } from './components/SettingsModal';
 const STORAGE_KEY = 'stilmixer.favorites.v1';
 const MODE_STORAGE_KEY = 'stilmixer.mode.v1';
 const APPEARANCE_STORAGE_KEY = 'stilmixer.appearance.v1';
+const PREVIEW_APPEARANCE_STORAGE_KEY = 'stilmixer.preview-appearance.v1';
 const REFERENCE_IMAGES_STORAGE_KEY = 'stilmixer.reference-images.v1';
 
 /** Harmonischer 15-Baustein-Start-Mix gemäß aktueller Design-Vorgabe (Dark Mode + Pink #DB2777 @ 75 %) */
@@ -101,9 +102,9 @@ function loadInitialMode(): { mode: ExperienceMode; showChooser: boolean } {
   return { mode: 'simple', showChooser: true };
 }
 
-function loadInitialAppearance(): AppearanceMode {
+function loadInitialAppearance(storageKey = APPEARANCE_STORAGE_KEY): AppearanceMode {
   try {
-    const saved = window.localStorage.getItem(APPEARANCE_STORAGE_KEY);
+    const saved = window.localStorage.getItem(storageKey);
     if (saved === 'light' || saved === 'dark') {
       return saved;
     }
@@ -128,7 +129,12 @@ export default function App() {
   const [initialModeState] = useState(() => loadInitialMode());
   const [mode, setMode] = useState<ExperienceMode>(initialModeState.mode);
   const [showModeChooser, setShowModeChooser] = useState<boolean>(initialModeState.showChooser);
-  const [appearance, setAppearance] = useState<AppearanceMode>(() => loadInitialAppearance());
+  const [shellAppearance, setShellAppearance] = useState<AppearanceMode>(() =>
+    loadInitialAppearance(APPEARANCE_STORAGE_KEY),
+  );
+  const [previewAppearance, setPreviewAppearance] = useState<AppearanceMode>(() =>
+    loadInitialAppearance(PREVIEW_APPEARANCE_STORAGE_KEY),
+  );
 
   const [activeIds, setActiveIds] = useState<string[]>(INITIAL_ACTIVE_IDS);
   const [colorFocus, setColorFocus] = useState<ColorFocusState>(INITIAL_COLOR_FOCUS);
@@ -159,13 +165,21 @@ export default function App() {
   }, [referenceImages]);
 
   useEffect(() => {
-    document.documentElement.classList.toggle('dark', appearance === 'dark');
+    document.documentElement.classList.toggle('dark', shellAppearance === 'dark');
     try {
-      window.localStorage.setItem(APPEARANCE_STORAGE_KEY, appearance);
+      window.localStorage.setItem(APPEARANCE_STORAGE_KEY, shellAppearance);
     } catch {
       // Ignorieren falls blockiert
     }
-  }, [appearance]);
+  }, [shellAppearance]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(PREVIEW_APPEARANCE_STORAGE_KEY, previewAppearance);
+    } catch {
+      // Ignorieren falls blockiert
+    }
+  }, [previewAppearance]);
 
   const handleSelectMode = (nextMode: ExperienceMode) => {
     setMode(nextMode);
@@ -177,16 +191,20 @@ export default function App() {
     }
   };
 
-  const handleSetAppearance = (nextAppearance: AppearanceMode) => {
-    setAppearance(nextAppearance);
+  const handleSetShellAppearance = (nextAppearance: AppearanceMode) => {
+    setShellAppearance(nextAppearance);
+  };
+
+  const handleSetPreviewAppearance = (nextAppearance: AppearanceMode) => {
+    setPreviewAppearance(nextAppearance);
     setActiveIds((prev) => applyAppearanceSwitch(prev, nextAppearance));
   };
 
   const toggleBlock = (id: string) => {
-    const result = toggleBlockWithAppearance(activeIds, appearance, id);
+    const result = toggleBlockWithAppearance(activeIds, previewAppearance, id);
     setActiveIds(result.activeIds);
-    if (result.appearance !== appearance) {
-      setAppearance(result.appearance);
+    if (result.appearance !== previewAppearance) {
+      setPreviewAppearance(result.appearance);
     }
   };
 
@@ -200,13 +218,14 @@ export default function App() {
     const next = generateSurpriseState({
       blocks: pool,
       currentTemplateId: templateId,
-      currentAppearance: appearance,
+      currentAppearance: previewAppearance,
       currentColorFocus: colorFocus,
       mode,
     });
     setActiveIds(next.activeIds);
     setTemplateId(next.templateId);
-    setAppearance(next.appearance);
+    // Zufall dreht nur den Hell/Dunkel-Modus der Demo-Webseite, nie das Drumherum
+    setPreviewAppearance(next.appearance);
     setColorFocus(next.colorFocus);
   };
 
@@ -227,7 +246,7 @@ export default function App() {
       activeIds: [...activeIds],
       colorFocus: { ...colorFocus },
       templateId,
-      appearance,
+      appearance: previewAppearance,
       createdAt: Date.now(),
     };
     setFavorites((prev) => [nextMix, ...prev]);
@@ -238,7 +257,7 @@ export default function App() {
     setColorFocus({ ...mix.colorFocus });
     setTemplateId(mix.templateId);
     if (mix.appearance === 'light' || mix.appearance === 'dark') {
-      setAppearance(mix.appearance);
+      setPreviewAppearance(mix.appearance);
     }
   };
 
@@ -255,13 +274,15 @@ export default function App() {
   };
 
   const isSimple = mode === 'simple';
-  const isDark = appearance === 'dark';
+  const isShellDark = shellAppearance === 'dark';
+  const isPreviewDark = previewAppearance === 'dark';
 
   return (
     <div
       className="min-h-screen lg:h-screen flex flex-col sm-cockpit-shell text-[#0f172a] dark:text-[#f8fafc] lg:overflow-hidden transition-colors"
       data-mode={mode}
-      data-appearance={appearance}
+      data-appearance={shellAppearance}
+      data-preview-appearance={previewAppearance}
     >
       {/* Sticky RGB-Cockpit-Headerbar mit Logo, Gradient-Titel, Modus- & Theme-Schalter */}
       <header className="sticky top-0 sm-header-rgb-bar h-14 shrink-0 bg-white/80 dark:bg-slate-900/75 backdrop-blur-md border-b border-slate-200/80 dark:border-white/10 px-2 sm:px-4 lg:px-5 flex items-center justify-between gap-1 sm:gap-3 transition-colors z-30">
@@ -381,39 +402,39 @@ export default function App() {
           <div
             className="flex items-center bg-slate-100/90 dark:bg-slate-800/75 p-0.5 rounded-xl border border-slate-200/80 dark:border-white/10"
             role="group"
-            aria-label="Hell oder Dunkel umschalten"
+            aria-label="Seitenleiste & App-Oberfläche hell oder dunkel umschalten"
             data-testid="appearance-switch"
           >
             <button
               type="button"
-              onClick={() => handleSetAppearance('light')}
-              aria-pressed={!isDark}
-              aria-label="Hell (Light Mode)"
-              title="Hell (Light Mode)"
+              onClick={() => handleSetShellAppearance('light')}
+              aria-pressed={!isShellDark}
+              aria-label="App-Oberfläche Hell (Light Mode)"
+              title="Seitenleiste & Oberfläche: Hell"
               data-testid="appearance-light-btn"
               className={`inline-flex items-center gap-1 px-1.5 sm:px-2 py-1 text-[11px] font-semibold rounded-lg transition-all whitespace-nowrap cursor-pointer ${
-                !isDark
+                !isShellDark
                   ? 'bg-white text-[#0f172a] shadow-xs ring-1 ring-slate-200/80'
                   : 'text-[#94a3b8] hover:text-[#f8fafc]'
               }`}
             >
-              <Sun className={`w-3.5 h-3.5 ${!isDark ? 'text-amber-500' : ''}`} aria-hidden="true" />
+              <Sun className={`w-3.5 h-3.5 ${!isShellDark ? 'text-amber-500' : ''}`} aria-hidden="true" />
               <span className="hidden xl:inline">Hell</span>
             </button>
             <button
               type="button"
-              onClick={() => handleSetAppearance('dark')}
-              aria-pressed={isDark}
-              aria-label="Dunkel (Dark Mode)"
-              title="Dunkel (Dark Mode)"
+              onClick={() => handleSetShellAppearance('dark')}
+              aria-pressed={isShellDark}
+              aria-label="App-Oberfläche Dunkel (Dark Mode)"
+              title="Seitenleiste & Oberfläche: Dunkel"
               data-testid="appearance-dark-btn"
               className={`inline-flex items-center gap-1 px-1.5 sm:px-2 py-1 text-[11px] font-semibold rounded-lg transition-all whitespace-nowrap cursor-pointer ${
-                isDark
+                isShellDark
                   ? 'bg-slate-950/90 text-[#f8fafc] shadow-[0_0_12px_rgba(6,182,212,0.28)] ring-1 ring-white/15'
                   : 'text-slate-600 hover:text-[#0f172a]'
               }`}
             >
-              <Moon className={`w-3.5 h-3.5 ${isDark ? 'text-cyan-400' : ''}`} aria-hidden="true" />
+              <Moon className={`w-3.5 h-3.5 ${isShellDark ? 'text-cyan-400' : ''}`} aria-hidden="true" />
               <span className="hidden xl:inline">Dunkel</span>
             </button>
           </div>
@@ -613,17 +634,72 @@ export default function App() {
             </div>
           )}
 
-          {/* Scrollbare Vorschau-Bühne (unveränderte DemoPreview im Inneren) */}
+          {/* Scrollbare Vorschau-Bühne mit eigenem Hell-/Dunkel-Schalter direkt an der Demo-Webseite */}
           <div
             ref={previewContainerRef}
             className="sm-studio-stage flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 sm-scroll"
           >
+            <div
+              className={`${
+                !isSimple && deviceMode === 'mobile'
+                  ? 'max-w-[390px] mx-auto'
+                  : !isSimple && deviceMode === 'tablet'
+                    ? 'max-w-[768px] mx-auto'
+                    : 'w-full'
+              } mb-2.5 flex items-center justify-between gap-2 transition-all duration-300`}
+            >
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-600 dark:text-[#94a3b8] truncate">
+                <span className="w-1.5 h-1.5 rounded-full bg-cyan-500/80 shrink-0" aria-hidden="true" />
+                <span className="truncate">Demo-Webseite</span>
+              </span>
+
+              <div
+                className="inline-flex items-center bg-white/85 dark:bg-slate-900/85 backdrop-blur-md p-0.5 rounded-xl border border-slate-200/80 dark:border-white/15 shadow-xs shrink-0"
+                role="group"
+                aria-label="Demo-Webseite hell oder dunkel umschalten"
+                data-testid="preview-appearance-switch"
+              >
+                <button
+                  type="button"
+                  onClick={() => handleSetPreviewAppearance('light')}
+                  aria-pressed={!isPreviewDark}
+                  aria-label="Demo-Webseite Hell"
+                  title="Demo-Webseite: Hell"
+                  data-testid="preview-appearance-light-btn"
+                  className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold rounded-lg transition-all whitespace-nowrap cursor-pointer ${
+                    !isPreviewDark
+                      ? 'bg-slate-900 text-white shadow-xs dark:bg-white dark:text-[#0f172a]'
+                      : 'text-slate-600 dark:text-[#94a3b8] hover:text-[#0f172a] dark:hover:text-[#f8fafc]'
+                  }`}
+                >
+                  <Sun className={`w-3 h-3 ${!isPreviewDark ? 'text-amber-400 dark:text-amber-500' : ''}`} aria-hidden="true" />
+                  Hell
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSetPreviewAppearance('dark')}
+                  aria-pressed={isPreviewDark}
+                  aria-label="Demo-Webseite Dunkel"
+                  title="Demo-Webseite: Dunkel"
+                  data-testid="preview-appearance-dark-btn"
+                  className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold rounded-lg transition-all whitespace-nowrap cursor-pointer ${
+                    isPreviewDark
+                      ? 'bg-slate-950 text-[#f8fafc] shadow-[0_0_12px_rgba(6,182,212,0.28)] ring-1 ring-white/15'
+                      : 'text-slate-600 hover:text-[#0f172a]'
+                  }`}
+                >
+                  <Moon className={`w-3 h-3 ${isPreviewDark ? 'text-cyan-400' : ''}`} aria-hidden="true" />
+                  Dunkel
+                </button>
+              </div>
+            </div>
+
             <DemoPreview
               activeIds={activeIds}
               colorFocus={colorFocus}
               templateId={templateId}
               deviceMode={isSimple ? 'desktop' : deviceMode}
-              appearance={appearance}
+              appearance={previewAppearance}
             />
           </div>
         </section>
@@ -656,7 +732,7 @@ export default function App() {
         currentActiveIds={activeIds}
         currentColorFocus={colorFocus}
         currentTemplateId={templateId}
-        currentAppearance={appearance}
+        currentAppearance={previewAppearance}
         onSaveFavorite={handleSaveFavorite}
         onLoadFavorite={handleLoadFavorite}
         onDeleteFavorite={handleDeleteFavorite}
@@ -668,7 +744,7 @@ export default function App() {
         onClose={() => setExportOpen(false)}
         activeIds={activeIds}
         colorFocus={colorFocus}
-        appearance={appearance}
+        appearance={previewAppearance}
         mode={mode}
         templateId={templateId}
         previewRef={previewContainerRef}
@@ -680,8 +756,10 @@ export default function App() {
       <SettingsModal
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}
-        appearance={appearance}
-        onChangeAppearance={handleSetAppearance}
+        appearance={shellAppearance}
+        onChangeAppearance={handleSetShellAppearance}
+        previewAppearance={previewAppearance}
+        onChangePreviewAppearance={handleSetPreviewAppearance}
         mode={mode}
         onSelectMode={handleSelectMode}
       />

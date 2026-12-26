@@ -13,13 +13,15 @@ interface SettingsModalProps {
   onClose: () => void;
   appearance: AppearanceMode;
   onChangeAppearance: (next: AppearanceMode) => void;
+  previewAppearance: AppearanceMode;
+  onChangePreviewAppearance: (next: AppearanceMode) => void;
   mode: ExperienceMode;
   onSelectMode: (next: ExperienceMode) => void;
 }
 
 /**
  * Einstellungs-Dialog im RGB-Cockpit-Look:
- * - Darstellung (Hell / Dunkel)
+ * - App-Oberfläche (Seitenleiste & Rahmen) + Demo-Webseite (Vorschau) getrennt
  * - Ansichtsmodus (Einfach / Mittel / Erweitert)
  * - Updates & Deploy-Status mit Live-Workflow-Nummer und direktem GitHub-Actions-Link
  */
@@ -28,6 +30,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onClose,
   appearance,
   onChangeAppearance,
+  previewAppearance,
+  onChangePreviewAppearance,
   mode,
   onSelectMode,
 }) => {
@@ -43,6 +47,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   if (!open) return null;
 
   const isDark = appearance === 'dark';
+  const isPreviewDark = previewAppearance === 'dark';
   const appVersionLabel = `Version: #${import.meta.env.VITE_APP_VERSION || 'lokal'}`;
 
   return (
@@ -86,20 +91,20 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
         {/* Einstellungszeilen */}
         <div className="flex-1 overflow-y-auto p-5 divide-y divide-slate-200/80 dark:divide-white/10 sm-scroll">
-          {/* Darstellung */}
+          {/* Darstellung App-Oberfläche */}
           <div className="pb-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div className="min-w-0">
               <h3 className="text-sm font-semibold text-[#0f172a] dark:text-[#f8fafc]">
-                Darstellung
+                App-Oberfläche (Seitenleiste)
               </h3>
               <p className="text-xs text-slate-600 dark:text-[#94a3b8] mt-0.5">
-                Wähle zwischen hellem und dunklem Cockpit-Modus (wird lokal gespeichert).
+                Schaltet nur Seitenleiste und App-Rahmen um – bleibt beim Würfeln unverändert.
               </p>
             </div>
             <div
               className="inline-flex items-center self-start sm:self-center bg-slate-100/90 dark:bg-slate-800/75 p-0.5 rounded-xl border border-slate-200/80 dark:border-white/10 shrink-0"
               role="group"
-              aria-label="Darstellung in Einstellungen"
+              aria-label="App-Oberfläche in Einstellungen"
             >
               <button
                 type="button"
@@ -125,6 +130,50 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 }`}
               >
                 <Moon className={`w-3.5 h-3.5 ${isDark ? 'text-cyan-400' : ''}`} aria-hidden="true" />
+                Dunkel
+              </button>
+            </div>
+          </div>
+
+          {/* Darstellung Demo-Webseite */}
+          <div className="py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div className="min-w-0">
+              <h3 className="text-sm font-semibold text-[#0f172a] dark:text-[#f8fafc]">
+                Demo-Webseite (Vorschau)
+              </h3>
+              <p className="text-xs text-slate-600 dark:text-[#94a3b8] mt-0.5">
+                Schaltet nur die erzeugte Beispiel-Webseite um – wird bei „Überrasch mich“ mitgewürfelt.
+              </p>
+            </div>
+            <div
+              className="inline-flex items-center self-start sm:self-center bg-slate-100/90 dark:bg-slate-800/75 p-0.5 rounded-xl border border-slate-200/80 dark:border-white/10 shrink-0"
+              role="group"
+              aria-label="Demo-Webseite in Einstellungen"
+            >
+              <button
+                type="button"
+                onClick={() => onChangePreviewAppearance('light')}
+                aria-pressed={!isPreviewDark}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
+                  !isPreviewDark
+                    ? 'bg-white text-[#0f172a] shadow-xs ring-1 ring-slate-200/80'
+                    : 'text-[#94a3b8] hover:text-[#f8fafc]'
+                }`}
+              >
+                <Sun className={`w-3.5 h-3.5 ${!isPreviewDark ? 'text-amber-500' : ''}`} aria-hidden="true" />
+                Hell
+              </button>
+              <button
+                type="button"
+                onClick={() => onChangePreviewAppearance('dark')}
+                aria-pressed={isPreviewDark}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
+                  isPreviewDark
+                    ? 'bg-slate-950/90 text-[#f8fafc] shadow-[0_0_12px_rgba(6,182,212,0.28)] ring-1 ring-white/15'
+                    : 'text-slate-600 hover:text-[#0f172a]'
+                }`}
+              >
+                <Moon className={`w-3.5 h-3.5 ${isPreviewDark ? 'text-cyan-400' : ''}`} aria-hidden="true" />
                 Dunkel
               </button>
             </div>
