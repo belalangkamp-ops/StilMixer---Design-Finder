@@ -45,6 +45,7 @@ jobs:
         env:
           # Relative Pfade ("./") funktionieren automatisch unter /<repository-name>/ und eigenen Domains.
           VITE_BASE_PATH: ./
+          VITE_APP_VERSION: ${{ github.run_number }}
           # Optionale Platzhalter, falls später eigene Variablen oder Secrets benötigt werden:
           # VITE_PUBLIC_APP_URL: ${{ vars.VITE_PUBLIC_APP_URL }}
           # VITE_API_TOKEN: ${{ secrets.VITE_API_TOKEN }}

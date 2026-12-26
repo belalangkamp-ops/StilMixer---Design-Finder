@@ -7,6 +7,7 @@ import {
   Monitor,
   Moon,
   RotateCcw,
+  Settings,
   SlidersHorizontal,
   Smartphone,
   Sun,
@@ -36,6 +37,7 @@ import { MixerSidebar } from './components/MixerSidebar';
 import { FavoritesModal } from './components/FavoritesModal';
 import { ExportModal } from './components/ExportModal';
 import { ModeChooserModal } from './components/ModeChooserModal';
+import { SettingsModal } from './components/SettingsModal';
 
 const STORAGE_KEY = 'stilmixer.favorites.v1';
 const MODE_STORAGE_KEY = 'stilmixer.mode.v1';
@@ -133,6 +135,7 @@ export default function App() {
   const [referenceImages, setReferenceImages] = useState<ReferenceImage[]>(() => loadReferenceImages());
   const [favoritesOpen, setFavoritesOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [mobilePane, setMobilePane] = useState<'preview' | 'controls'>('preview');
   const previewContainerRef = useRef<HTMLDivElement>(null);
 
@@ -412,6 +415,18 @@ export default function App() {
             <Heart className="w-3.5 h-3.5 text-pink-500" aria-hidden="true" />
             {favorites.length}
           </button>
+
+          <button
+            type="button"
+            onClick={() => setSettingsOpen(true)}
+            aria-label="Einstellungen öffnen"
+            title="Einstellungen"
+            data-testid="header-settings-btn"
+            className="inline-flex items-center justify-center w-7 h-7 sm:w-8 sm:h-8 rounded-xl border border-slate-200/80 dark:border-white/10 bg-white/80 dark:bg-slate-800/75 text-slate-600 dark:text-[#94a3b8] hover:text-[#0f172a] dark:hover:text-[#f8fafc] hover:border-cyan-500/50 dark:hover:border-cyan-400/50 transition-colors cursor-pointer shrink-0"
+          >
+            <Settings className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
+          </button>
+
           <button
             type="button"
             onClick={() => setExportOpen(true)}
@@ -648,6 +663,15 @@ export default function App() {
         referenceImages={referenceImages}
         onAddReferenceImages={handleAddReferenceImages}
         onRemoveReferenceImage={handleRemoveReferenceImage}
+      />
+
+      <SettingsModal
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        appearance={appearance}
+        onChangeAppearance={handleSetAppearance}
+        mode={mode}
+        onSelectMode={handleSelectMode}
       />
     </div>
   );
