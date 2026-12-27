@@ -17,6 +17,7 @@ interface DemoPreviewProps {
   deviceMode?: DeviceMode;
   appearance?: AppearanceMode;
   compact?: boolean;
+  fullscreen?: boolean;
 }
 
 /**
@@ -32,6 +33,7 @@ export const DemoPreview: React.FC<DemoPreviewProps> = ({
   deviceMode = 'desktop',
   appearance = 'light',
   compact = false,
+  fullscreen = false,
 }) => {
   const previewRef = useRef<HTMLDivElement | null>(null);
   const template = DEMO_TEMPLATES[templateId];
@@ -59,7 +61,7 @@ export const DemoPreview: React.FC<DemoPreviewProps> = ({
     setFormError('');
   };
 
-  const frameWidthClass = compact
+  const frameWidthClass = fullscreen || compact
     ? 'w-full'
     : deviceMode === 'mobile'
       ? 'max-w-[390px] mx-auto'
@@ -67,8 +69,8 @@ export const DemoPreview: React.FC<DemoPreviewProps> = ({
         ? 'max-w-[768px] mx-auto'
         : 'w-full';
 
-  const isNarrow = compact || deviceMode === 'mobile';
-  const isMedium = deviceMode === 'tablet';
+  const isNarrow = compact || (!fullscreen && deviceMode === 'mobile');
+  const isMedium = !fullscreen && deviceMode === 'tablet';
 
   const layoutProps: DemoLayoutProps = {
     template,
@@ -91,14 +93,16 @@ export const DemoPreview: React.FC<DemoPreviewProps> = ({
   return (
     <div
       className={`${frameWidthClass} transition-all duration-300`}
-      data-testid={compact ? 'demo-preview-compact' : 'demo-preview-frame'}
-      data-device={deviceMode}
+      data-testid={compact ? 'demo-preview-compact' : fullscreen ? 'demo-preview-fullscreen' : 'demo-preview-frame'}
+      data-device={fullscreen ? 'desktop' : deviceMode}
     >
       <div
         ref={previewRef}
-        className={`${composed.classNames.join(' ')} rounded-2xl border ${
-          appearance === 'dark' ? 'border-white/15' : 'border-black/10'
-        } shadow-sm`}
+        className={`${composed.classNames.join(' ')} ${
+          fullscreen
+            ? 'min-h-screen w-full rounded-none border-0 shadow-none'
+            : `rounded-2xl border ${appearance === 'dark' ? 'border-white/15' : 'border-black/10'} shadow-sm`
+        }`}
         style={composed.cssVars as React.CSSProperties}
         data-testid={compact ? undefined : 'demo-preview-canvas'}
         data-template={templateId}

@@ -2,9 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import {
   Dice5,
   FileText,
+  GripVertical,
   Heart,
+  KeyRound,
   Layers,
   Lightbulb,
+  Maximize2,
+  Minimize2,
   Monitor,
   Moon,
   RotateCcw,
@@ -45,6 +49,19 @@ import {
   mergeMissingBlocks,
   saveMissingBlocks,
 } from './utils/missingBlocks';
+import {
+  checkServerAiKeyStatus,
+  clearUserApiKey,
+  loadUserApiKey,
+  saveUserApiKey,
+} from './utils/aiRecommend';
+import {
+  clampPointToViewport,
+  FloatingPoint,
+  FULLSCREEN_AI_BTN_POS_KEY,
+  loadFloatingPos,
+  saveFloatingPos,
+} from './utils/floatingDrag';
 import { DemoPreview } from './components/DemoPreview';
 import { MixerSidebar } from './components/MixerSidebar';
 import { FavoritesModal } from './components/FavoritesModal';
@@ -160,10 +177,134 @@ export default function App() {
   const [favoritesOpen, setFavoritesOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsFocusSection, setSettingsFocusSection] = useState<'api-key' | null>(null);
+  const [userApiKey, setUserApiKey] = useState<string>(() => loadUserApiKey());
+  const [hasServerKey, setHasServerKey] = useState<boolean>(false);
+  const [apiKeyChecked, setApiKeyChecked] = useState<boolean>(false);
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [backlogOpen, setBacklogOpen] = useState(false);
+  const [previewFullscreen, setPreviewFullscreen] = useState(false);
+  const [aiBtnPos, setAiBtnPos] = useState<FloatingPoint | null>(() =>
+    loadFloatingPos(FULLSCREEN_AI_BTN_POS_KEY),
+  );
+  const [isDraggingAiBtn, setIsDraggingAiBtn] = useState(false);
+  const aiBtnRef = useRef<HTMLButtonElement | null>(null);
+  const aiBtnDragRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    originX: number;
+    originY: number;
+    width: number;
+    height: number;
+    moved: boolean;
+  } | null>(null);
+  const aiBtnDidDragRef = useRef(false);
   const [mobilePane, setMobilePane] = useState<'preview' | 'controls'>('preview');
   const previewContainerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!previewFullscreen) return;
+    const clampBtn = () => {
+      const el = aiBtnRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      setAiBtnPos((prev) => {
+        if (!prev) return prev;
+        return clampPointToViewport(
+          prev,
+          rect.width,
+          rect.height,
+          window.innerWidth,
+          window.innerHeight,
+        );
+      });
+    };
+    clampBtn();
+    window.addEventListener('resize', clampBtn);
+    return () => window.removeEventListener('resize', clampBtn);
+  }, [previewFullscreen]);
+
+  const getFullscreenElement = () => {
+    const doc = document as Document & { webkitFullscreenElement?: Element | null };
+    return doc.fullscreenElement ?? doc.webkitFullscreenElement ?? null;
+  };
+
+  const handleEnterFullscreen = () => {
+    setAssistantOpen(false);
+    setPreviewFullscreen(true);
+    const root = document.documentElement as HTMLElement & {
+      webkitRequestFullscreen?: () => Promise<void> | void;
+    };
+    if (!getFullscreenElement()) {
+      try {
+        const result = root.requestFullscreen?.() ?? root.webkitRequestFullscreen?.();
+        if (result && typeof (result as Promise<void>).catch === 'function') {
+          (result as Promise<void>).catch(() => {
+            // Browser oder eingebetteter Frame erlaubt kein echtes Vollbild – randlose App-Ansicht bleibt aktiv
+          });
+        }
+      } catch {
+        // Fallback: randlose App-Vollbildansicht bleibt aktiv
+      }
+    }
+  };
+
+  const handleExitFullscreen = () => {
+    setAssistantOpen(false);
+    setPreviewFullscreen(false);
+    const doc = document as Document & { webkitExitFullscreen?: () => Promise<void> | void };
+    if (getFullscreenElement()) {
+      try {
+        const result = doc.exitFullscreen?.() ?? doc.webkitExitFullscreen?.();
+        if (result && typeof (result as Promise<void>).catch === 'function') {
+          (result as Promise<void>).catch(() => {
+            // bereits verlassen
+          });
+        }
+      } catch {
+        // bereits verlassen
+      }
+    }
+  };
+
+  useEffect(() => {
+    const handleFullscreenChange = () => {
+      if (!getFullscreenElement()) {
+        setAssistantOpen(false);
+        setPreviewFullscreen(false);
+      }
+    };
+    document.addEventListener('fullscreenchange', handleFullscreenChange);
+    document.addEventListener('webkitfullscreenchange', handleFullscreenChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', handleFullscreenChange);
+      document.removeEventListener('webkitfullscreenchange', handleFullscreenChange);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!previewFullscreen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !assistantOpen && !settingsOpen && !favoritesOpen && !exportOpen && !backlogOpen) {
+        handleExitFullscreen();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [previewFullscreen, assistantOpen, settingsOpen, favoritesOpen, exportOpen, backlogOpen]);
+
+  useEffect(() => {
+    let cancelled = false;
+    checkServerAiKeyStatus().then((available) => {
+      if (cancelled) return;
+      setHasServerKey(available);
+      setApiKeyChecked(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     try {
@@ -340,7 +481,95 @@ export default function App() {
     }
   };
 
+  const handleSaveUserApiKey = (nextKey: string) => {
+    const saved = saveUserApiKey(nextKey);
+    setUserApiKey(saved);
+  };
+
+  const handleClearUserApiKey = () => {
+    clearUserApiKey();
+    setUserApiKey('');
+  };
+
+  const handleOpenApiKeySettings = () => {
+    setAssistantOpen(false);
+    setSettingsFocusSection('api-key');
+    setSettingsOpen(true);
+  };
+
+  const handleAiBtnPointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const el = aiBtnRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    aiBtnDidDragRef.current = false;
+    aiBtnDragRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      originX: rect.left,
+      originY: rect.top,
+      width: rect.width,
+      height: rect.height,
+      moved: false,
+    };
+    setIsDraggingAiBtn(true);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // synthetischer oder bereits beendeter Pointer
+    }
+  };
+
+  const handleAiBtnPointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const drag = aiBtnDragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    const dx = e.clientX - drag.startX;
+    const dy = e.clientY - drag.startY;
+    if (!drag.moved && Math.hypot(dx, dy) >= 6) {
+      drag.moved = true;
+      aiBtnDidDragRef.current = true;
+    }
+    if (drag.moved) {
+      setAiBtnPos(
+        clampPointToViewport(
+          { x: drag.originX + dx, y: drag.originY + dy },
+          drag.width,
+          drag.height,
+          window.innerWidth,
+          window.innerHeight,
+        ),
+      );
+    }
+  };
+
+  const handleAiBtnPointerEnd = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const drag = aiBtnDragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    if (drag.moved) {
+      const next = clampPointToViewport(
+        {
+          x: drag.originX + (e.clientX - drag.startX),
+          y: drag.originY + (e.clientY - drag.startY),
+        },
+        drag.width,
+        drag.height,
+        window.innerWidth,
+        window.innerHeight,
+      );
+      setAiBtnPos(next);
+      saveFloatingPos(FULLSCREEN_AI_BTN_POS_KEY, next);
+    }
+    aiBtnDragRef.current = null;
+    setIsDraggingAiBtn(false);
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      // bereits freigegeben
+    }
+  };
+
   const openBacklogCount = missingBlocks.filter((i) => i.status === 'open').length;
+  const isMissingApiKey = apiKeyChecked && !userApiKey.trim() && !hasServerKey;
 
   const isSimple = mode === 'simple';
   const isShellDark = shellAppearance === 'dark';
@@ -571,6 +800,31 @@ export default function App() {
         </div>
       </header>
 
+      {/* Fehlermeldung auf der Webseite, falls weder Server- noch eigener API-Key vorhanden ist */}
+      {isMissingApiKey && (
+        <div
+          role="alert"
+          data-testid="missing-api-key-banner"
+          className="px-3 sm:px-5 py-2 bg-rose-500/12 dark:bg-rose-950/55 border-b border-rose-500/30 text-rose-900 dark:text-rose-100 flex flex-wrap items-center justify-between gap-2 text-xs"
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <KeyRound className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0" aria-hidden="true" />
+            <span className="leading-snug">
+              <strong className="font-semibold">Kein API-Key vorhanden:</strong> Um den KI-Assistenten (z.&nbsp;B. auf GitHub Pages) zu nutzen, trage bitte deinen eigenen Gemini API-Key in den Einstellungen ein.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={handleOpenApiKeySettings}
+            data-testid="banner-goto-settings-btn"
+            className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-semibold transition-colors whitespace-nowrap cursor-pointer"
+          >
+            <Settings className="w-3 h-3" aria-hidden="true" />
+            Zu den Einstellungen
+          </button>
+        </div>
+      )}
+
       {/* Mobiler Bereichsumschalter (Vorschau / Bausteine) */}
       <div className="lg:hidden flex items-center gap-1.5 p-2 bg-white/80 dark:bg-slate-900/75 backdrop-blur-md border-b border-slate-200/80 dark:border-white/10">
         <button
@@ -767,43 +1021,57 @@ export default function App() {
                 <span className="truncate">Demo-Webseite</span>
               </span>
 
-              <div
-                className="inline-flex items-center bg-white/85 dark:bg-slate-900/85 backdrop-blur-md p-0.5 rounded-xl border border-slate-200/80 dark:border-white/15 shadow-xs shrink-0"
-                role="group"
-                aria-label="Demo-Webseite hell oder dunkel umschalten"
-                data-testid="preview-appearance-switch"
-              >
+              <div className="flex items-center gap-1.5 shrink-0">
+                <div
+                  className="inline-flex items-center bg-white/85 dark:bg-slate-900/85 backdrop-blur-md p-0.5 rounded-xl border border-slate-200/80 dark:border-white/15 shadow-xs shrink-0"
+                  role="group"
+                  aria-label="Demo-Webseite hell oder dunkel umschalten"
+                  data-testid="preview-appearance-switch"
+                >
+                  <button
+                    type="button"
+                    onClick={() => handleSetPreviewAppearance('light')}
+                    aria-pressed={!isPreviewDark}
+                    aria-label="Demo-Webseite Hell"
+                    title="Demo-Webseite: Hell"
+                    data-testid="preview-appearance-light-btn"
+                    className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold rounded-lg transition-all whitespace-nowrap cursor-pointer ${
+                      !isPreviewDark
+                        ? 'bg-slate-900 text-white shadow-xs dark:bg-white dark:text-[#0f172a]'
+                        : 'text-slate-600 dark:text-[#94a3b8] hover:text-[#0f172a] dark:hover:text-[#f8fafc]'
+                    }`}
+                  >
+                    <Sun className={`w-3 h-3 ${!isPreviewDark ? 'text-amber-400 dark:text-amber-500' : ''}`} aria-hidden="true" />
+                    Hell
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSetPreviewAppearance('dark')}
+                    aria-pressed={isPreviewDark}
+                    aria-label="Demo-Webseite Dunkel"
+                    title="Demo-Webseite: Dunkel"
+                    data-testid="preview-appearance-dark-btn"
+                    className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold rounded-lg transition-all whitespace-nowrap cursor-pointer ${
+                      isPreviewDark
+                        ? 'bg-slate-950 text-[#f8fafc] shadow-[0_0_12px_rgba(6,182,212,0.28)] ring-1 ring-white/15'
+                        : 'text-slate-600 hover:text-[#0f172a]'
+                    }`}
+                  >
+                    <Moon className={`w-3 h-3 ${isPreviewDark ? 'text-cyan-400' : ''}`} aria-hidden="true" />
+                    Dunkel
+                  </button>
+                </div>
+
                 <button
                   type="button"
-                  onClick={() => handleSetPreviewAppearance('light')}
-                  aria-pressed={!isPreviewDark}
-                  aria-label="Demo-Webseite Hell"
-                  title="Demo-Webseite: Hell"
-                  data-testid="preview-appearance-light-btn"
-                  className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold rounded-lg transition-all whitespace-nowrap cursor-pointer ${
-                    !isPreviewDark
-                      ? 'bg-slate-900 text-white shadow-xs dark:bg-white dark:text-[#0f172a]'
-                      : 'text-slate-600 dark:text-[#94a3b8] hover:text-[#0f172a] dark:hover:text-[#f8fafc]'
-                  }`}
+                  onClick={handleEnterFullscreen}
+                  aria-label="Demo-Webseite im Vollbild öffnen"
+                  title="Vollbild (inkl. Browser-Leiste)"
+                  data-testid="preview-fullscreen-btn"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-semibold rounded-xl bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border border-slate-200/80 dark:border-white/15 text-[#0f172a] dark:text-[#f8fafc] hover:border-cyan-500/60 dark:hover:border-cyan-400/60 shadow-xs whitespace-nowrap cursor-pointer transition-all"
                 >
-                  <Sun className={`w-3 h-3 ${!isPreviewDark ? 'text-amber-400 dark:text-amber-500' : ''}`} aria-hidden="true" />
-                  Hell
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleSetPreviewAppearance('dark')}
-                  aria-pressed={isPreviewDark}
-                  aria-label="Demo-Webseite Dunkel"
-                  title="Demo-Webseite: Dunkel"
-                  data-testid="preview-appearance-dark-btn"
-                  className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold rounded-lg transition-all whitespace-nowrap cursor-pointer ${
-                    isPreviewDark
-                      ? 'bg-slate-950 text-[#f8fafc] shadow-[0_0_12px_rgba(6,182,212,0.28)] ring-1 ring-white/15'
-                      : 'text-slate-600 hover:text-[#0f172a]'
-                  }`}
-                >
-                  <Moon className={`w-3 h-3 ${isPreviewDark ? 'text-cyan-400' : ''}`} aria-hidden="true" />
-                  Dunkel
+                  <Maximize2 className="w-3 h-3 text-cyan-600 dark:text-cyan-400" aria-hidden="true" />
+                  <span className="hidden sm:inline">Vollbild</span>
                 </button>
               </div>
             </div>
@@ -869,14 +1137,99 @@ export default function App() {
 
       <SettingsModal
         open={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
+        onClose={() => {
+          setSettingsOpen(false);
+          setSettingsFocusSection(null);
+        }}
         appearance={shellAppearance}
         onChangeAppearance={handleSetShellAppearance}
         previewAppearance={previewAppearance}
         onChangePreviewAppearance={handleSetPreviewAppearance}
         mode={mode}
         onSelectMode={handleSelectMode}
+        userApiKey={userApiKey}
+        onSaveUserApiKey={handleSaveUserApiKey}
+        onClearUserApiKey={handleClearUserApiKey}
+        hasServerKey={hasServerKey}
+        focusSection={settingsFocusSection}
       />
+
+      {/* Vollbild-Ansicht der Demo-Webseite mit dezentem Beenden- & KI-Assistent-Knopf */}
+      {previewFullscreen && (
+        <div
+          data-testid="preview-fullscreen-overlay"
+          className="fixed inset-0 z-40 overflow-y-auto bg-slate-950 sm-scroll"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Vollbild-Vorschau der Demo-Webseite"
+        >
+          <DemoPreview
+            activeIds={activeIds}
+            colorFocus={colorFocus}
+            templateId={templateId}
+            deviceMode="desktop"
+            appearance={previewAppearance}
+            fullscreen
+          />
+
+          {/* Dezenter Knopf zum Beenden des Vollbilds (oben rechts) */}
+          <button
+            type="button"
+            onClick={handleExitFullscreen}
+            data-testid="exit-fullscreen-btn"
+            aria-label="Vollbild beenden"
+            title="Vollbild beenden (Esc)"
+            className="fixed top-4 right-4 z-[46] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-full bg-slate-900/75 hover:bg-slate-900/90 text-white border border-white/20 backdrop-blur-md shadow-lg cursor-pointer transition-all"
+          >
+            <Minimize2 className="w-3.5 h-3.5 text-cyan-300" aria-hidden="true" />
+            <span>Vollbild beenden</span>
+          </button>
+
+          {/* Kleiner schwebender & verschiebbarer Knopf zum Auf- und Zuklappen des KI-Assistenten */}
+          <button
+            ref={aiBtnRef}
+            type="button"
+            onPointerDown={handleAiBtnPointerDown}
+            onPointerMove={handleAiBtnPointerMove}
+            onPointerUp={handleAiBtnPointerEnd}
+            onPointerCancel={handleAiBtnPointerEnd}
+            onClick={() => {
+              if (aiBtnDidDragRef.current) {
+                aiBtnDidDragRef.current = false;
+                return;
+              }
+              setAssistantOpen((prev) => !prev);
+            }}
+            style={
+              aiBtnPos
+                ? { left: `${aiBtnPos.x}px`, top: `${aiBtnPos.y}px` }
+                : { right: '16px', bottom: '16px' }
+            }
+            data-testid="fullscreen-ai-toggle-btn"
+            aria-expanded={assistantOpen}
+            aria-label={assistantOpen ? 'KI-Assistent einklappen' : 'KI-Assistent aufklappen'}
+            title="Klicken zum Öffnen/Schließen · Ziehen zum Verschieben"
+            className={`fixed z-[46] h-12 pl-2.5 pr-4 rounded-full sm-rgb-btn-primary inline-flex items-center gap-1.5 text-xs font-bold shadow-[0_10px_30px_rgba(6,182,212,0.4)] select-none touch-none ${
+              isDraggingAiBtn
+                ? 'cursor-grabbing scale-[1.04]'
+                : 'cursor-grab hover:scale-[1.03] active:scale-[0.98] transition-transform'
+            }`}
+          >
+            <GripVertical className="w-3.5 h-3.5 opacity-80 shrink-0" aria-hidden="true" />
+            {assistantOpen ? (
+              <>
+                <X className="w-4 h-4" aria-hidden="true" />
+                <span>KI schließen</span>
+              </>
+            ) : (
+              <>
+                <Sparkles className="w-4 h-4" aria-hidden="true" />
+                <span>KI-Assistent</span>
+              </>
+            )}
+          </button>
+        </div>
+      )}
 
       <AiAssistantModal
         open={assistantOpen}
@@ -890,6 +1243,11 @@ export default function App() {
         onRecordMissingBlocks={handleRecordMissingBlocks}
         openBacklogCount={openBacklogCount}
         onOpenBacklog={() => setBacklogOpen(true)}
+        userApiKey={userApiKey}
+        hasServerKey={hasServerKey}
+        apiKeyChecked={apiKeyChecked}
+        onOpenApiKeySettings={handleOpenApiKeySettings}
+        variant={previewFullscreen ? 'drawer' : 'modal'}
       />
 
       <MissingBlocksModal

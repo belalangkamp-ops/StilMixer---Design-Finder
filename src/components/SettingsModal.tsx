@@ -1,12 +1,26 @@
-import React, { useEffect } from 'react';
-import { ExternalLink, Moon, Settings, Sun, X } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Check,
+  ExternalLink,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Moon,
+  Settings,
+  Sun,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { STYLE_BLOCKS } from '../data/blocks';
 import { MEDIUM_MODE_IDS } from '../data/mediumMode';
 import { SIMPLE_MODE_IDS } from '../data/simpleMode';
 import { AppearanceMode, ExperienceMode } from '../types/style';
+import { maskApiKeyPreview } from '../utils/aiRecommend';
 
 export const DEPLOY_WORKFLOW_URL =
   'https://github.com/belalangkamp-ops/StilMixer---Design-Finder/actions/workflows/deploy.yml';
+
+const GOOGLE_AI_STUDIO_KEY_URL = 'https://aistudio.google.com/apikey';
 
 interface SettingsModalProps {
   open: boolean;
@@ -17,12 +31,18 @@ interface SettingsModalProps {
   onChangePreviewAppearance: (next: AppearanceMode) => void;
   mode: ExperienceMode;
   onSelectMode: (next: ExperienceMode) => void;
+  userApiKey: string;
+  onSaveUserApiKey: (nextKey: string) => void;
+  onClearUserApiKey: () => void;
+  hasServerKey: boolean;
+  focusSection?: 'api-key' | null;
 }
 
 /**
  * Einstellungs-Dialog im RGB-Cockpit-Look:
  * - App-Oberfläche (Seitenleiste & Rahmen) + Demo-Webseite (Vorschau) getrennt
  * - Ansichtsmodus (Einfach / Mittel / Erweitert)
+ * - Eigener Gemini API-Key (lokal im Browser gespeichert, damit der KI-Assistent auch auf GitHub Pages läuft)
  * - Updates & Deploy-Status mit Live-Workflow-Nummer und direktem GitHub-Actions-Link
  */
 export const SettingsModal: React.FC<SettingsModalProps> = ({
@@ -34,7 +54,41 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onChangePreviewAppearance,
   mode,
   onSelectMode,
+  userApiKey,
+  onSaveUserApiKey,
+  onClearUserApiKey,
+  hasServerKey,
+  focusSection = null,
 }) => {
+  const [keyDraft, setKeyDraft] = useState(userApiKey);
+  const [showKey, setShowKey] = useState(false);
+  const [justSaved, setJustSaved] = useState(false);
+  const [highlightApiKey, setHighlightApiKey] = useState(false);
+  const apiKeyRowRef = useRef<HTMLDivElement | null>(null);
+  const apiKeyInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (open) {
+      setKeyDraft(userApiKey);
+      setShowKey(false);
+      setJustSaved(false);
+    }
+  }, [open, userApiKey]);
+
+  useEffect(() => {
+    if (!open || focusSection !== 'api-key') return;
+    setHighlightApiKey(true);
+    const scrollTimer = window.setTimeout(() => {
+      apiKeyRowRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      apiKeyInputRef.current?.focus();
+    }, 60);
+    const clearTimer = window.setTimeout(() => setHighlightApiKey(false), 2400);
+    return () => {
+      window.clearTimeout(scrollTimer);
+      window.clearTimeout(clearTimer);
+    };
+  }, [open, focusSection]);
+
   useEffect(() => {
     if (!open) return;
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -49,6 +103,23 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const isDark = appearance === 'dark';
   const isPreviewDark = previewAppearance === 'dark';
   const appVersionLabel = `Version: #${import.meta.env.VITE_APP_VERSION || 'lokal'}`;
+  const trimmedDraft = keyDraft.trim();
+  const hasUserKey = userApiKey.trim().length > 0;
+  const isDraftUnchanged = trimmedDraft === userApiKey.trim();
+
+  const handleSaveKey = (e: React.FormEvent) => {
+    e.preventDefault();
+    onSaveUserApiKey(trimmedDraft);
+    setJustSaved(true);
+    window.setTimeout(() => setJustSaved(false), 2200);
+  };
+
+  const handleDeleteKey = () => {
+    onClearUserApiKey();
+    setKeyDraft('');
+    setShowKey(false);
+    setJustSaved(false);
+  };
 
   return (
     <div
@@ -75,7 +146,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 Einstellungen
               </h2>
               <p className="text-xs text-slate-600 dark:text-[#94a3b8] mt-0.5">
-                Darstellung, Arbeitsmodus und Deploy-Status im Überblick.
+                Darstellung, Arbeitsmodus, API-Key und Deploy-Status im Überblick.
               </p>
             </div>
           </div>
@@ -219,6 +290,128 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 );
               })}
             </div>
+          </div>
+
+          {/* Eigener Gemini API-Key (für GitHub Pages & eigene Nutzung) */}
+          <div
+            ref={apiKeyRowRef}
+            data-testid="settings-api-key-section"
+            className={`py-4 -mx-2 px-2 rounded-xl transition-all ${
+              highlightApiKey
+                ? 'bg-cyan-500/10 ring-2 ring-cyan-500/60 dark:ring-cyan-400/60'
+                : ''
+            }`}
+          >
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <KeyRound className="w-4 h-4 text-cyan-600 dark:text-cyan-400 shrink-0" aria-hidden="true" />
+                  <h3 className="text-sm font-semibold text-[#0f172a] dark:text-[#f8fafc]">
+                    Eigener Gemini API-Key
+                  </h3>
+                  {hasUserKey ? (
+                    <span
+                      data-testid="api-key-status-badge"
+                      className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 whitespace-nowrap"
+                    >
+                      Eigener Key aktiv ({maskApiKeyPreview(userApiKey)})
+                    </span>
+                  ) : hasServerKey ? (
+                    <span
+                      data-testid="api-key-status-badge"
+                      className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border border-cyan-500/25 whitespace-nowrap"
+                    >
+                      Server-Key aktiv
+                    </span>
+                  ) : (
+                    <span
+                      data-testid="api-key-status-badge"
+                      className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/25 whitespace-nowrap"
+                    >
+                      Kein Key hinterlegt
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-slate-600 dark:text-[#94a3b8] mt-1 leading-relaxed">
+                  Damit der KI-Assistent auch auf GitHub Pages (ohne eigenen Server) funktioniert, kannst du hier deinen eigenen Gemini API-Key eintragen. Er wird ausschließlich lokal in diesem Browser gespeichert.
+                </p>
+              </div>
+              <a
+                href={GOOGLE_AI_STUDIO_KEY_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-[11px] font-semibold text-cyan-700 dark:text-cyan-400 hover:underline whitespace-nowrap shrink-0 mt-0.5"
+              >
+                Key erstellen
+                <ExternalLink className="w-3 h-3" aria-hidden="true" />
+              </a>
+            </div>
+
+            <form onSubmit={handleSaveKey} className="mt-3 flex flex-col sm:flex-row gap-2">
+              <div className="relative flex-1 min-w-0">
+                <input
+                  ref={apiKeyInputRef}
+                  type={showKey ? 'text' : 'password'}
+                  value={keyDraft}
+                  onChange={(e) => setKeyDraft(e.target.value)}
+                  placeholder="Gemini API-Key einfügen …"
+                  aria-label="Eigener Gemini API-Key"
+                  autoComplete="off"
+                  spellCheck={false}
+                  data-testid="settings-api-key-input"
+                  className="w-full h-9 pl-3 pr-9 text-xs font-mono-ui rounded-xl border border-slate-200/90 dark:border-white/15 bg-white/90 dark:bg-slate-950/80 text-[#0f172a] dark:text-[#f8fafc] placeholder:text-slate-400 dark:placeholder:text-[#94a3b8] focus:border-cyan-500 dark:focus:border-cyan-400 outline-none transition-colors"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowKey((v) => !v)}
+                  aria-label={showKey ? 'API-Key verbergen' : 'API-Key anzeigen'}
+                  title={showKey ? 'Verbergen' : 'Anzeigen'}
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-lg flex items-center justify-center text-slate-400 hover:text-[#0f172a] dark:hover:text-[#f8fafc] hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
+                >
+                  {showKey ? (
+                    <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />
+                  ) : (
+                    <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+                  )}
+                </button>
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="submit"
+                  disabled={!trimmedDraft || (isDraftUnchanged && !justSaved)}
+                  data-testid="settings-api-key-save-btn"
+                  className="sm-rgb-btn-primary h-9 px-3.5 text-xs font-semibold rounded-xl inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer disabled:opacity-45 disabled:pointer-events-none"
+                >
+                  {justSaved ? (
+                    <>
+                      <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                      Gespeichert!
+                    </>
+                  ) : (
+                    'Key speichern'
+                  )}
+                </button>
+
+                {hasUserKey && (
+                  <button
+                    type="button"
+                    onClick={handleDeleteKey}
+                    aria-label="Gespeicherten API-Key entfernen"
+                    title="API-Key entfernen"
+                    data-testid="settings-api-key-delete-btn"
+                    className="h-9 px-2.5 rounded-xl border border-rose-500/30 bg-rose-500/10 text-rose-600 dark:text-rose-400 hover:bg-rose-500/20 inline-flex items-center gap-1 text-xs font-semibold cursor-pointer transition-colors"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span className="hidden sm:inline">Löschen</span>
+                  </button>
+                )}
+              </div>
+            </form>
+
+            <p className="text-[10.5px] text-slate-500 dark:text-[#94a3b8] mt-2 leading-relaxed">
+              Hinweis: Nutze im Browser am besten einen eingeschränkten API-Key (z. B. mit Domain-Beschränkung auf deine GitHub-Pages-URL in Google AI Studio).
+            </p>
           </div>
 
           {/* Updates & Deploy-Status */}

@@ -2,9 +2,12 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
+  GripVertical,
+  KeyRound,
   Lightbulb,
   Loader2,
   Send,
+  Settings,
   Sparkles,
   Wand2,
   X,
@@ -19,7 +22,20 @@ import {
   DemoTemplateId,
   MissingBlockProposal,
 } from '../types/style';
-import { sanitizeAiMixResponse } from '../utils/missingBlocks';
+import {
+  AiProgressUpdate,
+  AiRequestError,
+  buildCompactAiPayload,
+  isApiKeyErrorMessage,
+  requestAiRecommendation,
+} from '../utils/aiRecommend';
+import {
+  clampPointToViewport,
+  FloatingPoint,
+  FULLSCREEN_AI_DRAWER_POS_KEY,
+  loadFloatingPos,
+  saveFloatingPos,
+} from '../utils/floatingDrag';
 
 interface AiAssistantModalProps {
   open: boolean;
@@ -36,6 +52,11 @@ interface AiAssistantModalProps {
   ) => { addedCount: number; incrementedCount: number };
   openBacklogCount: number;
   onOpenBacklog: () => void;
+  userApiKey: string;
+  hasServerKey: boolean;
+  apiKeyChecked: boolean;
+  onOpenApiKeySettings: () => void;
+  variant?: 'modal' | 'drawer';
 }
 
 const EXAMPLE_PROMPTS = [
@@ -47,9 +68,10 @@ const EXAMPLE_PROMPTS = [
 
 /**
  * KI-Assistent für StyleMixer:
- * - Prüft über den Server den gesamten Baustein-Katalog (auch bei 500+ Bausteinen)
- * - Baut den bestmöglichen Mix ausschließlich aus echten Katalog-IDs
- * - Erkennt echte Lücken und speichert `missingBlocks` automatisch in der lokalen Ideen-Liste
+ * - Nutzt automatisch einen eigenen Gemini API-Key aus den Einstellungen (auch auf GitHub Pages)
+ *   oder alternativ die Server-Route `/api/ai/recommend`
+ * - Zeigt bei fehlendem oder falschem Key eine klare Fehlermeldung mit Direkt-Knopf zu den Einstellungen
+ * - Baut den bestmöglichen Mix ausschließlich aus echten Katalog-IDs & sammelt Lücken in der Dev-Liste
  */
 export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
   open,
@@ -63,10 +85,35 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
   onRecordMissingBlocks,
   openBacklogCount,
   onOpenBacklog,
+  userApiKey,
+  hasServerKey,
+  apiKeyChecked,
+  onOpenApiKeySettings,
+  variant = 'modal',
 }) => {
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
+  const [progress, setProgress] = useState<AiProgressUpdate>({
+    percent: 0,
+    label: '',
+  });
+  const [elapsedMs, setElapsedMs] = useState(0);
+  const [drawerPos, setDrawerPos] = useState<FloatingPoint | null>(() =>
+    loadFloatingPos(FULLSCREEN_AI_DRAWER_POS_KEY),
+  );
+  const [isDraggingDrawer, setIsDraggingDrawer] = useState(false);
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const drawerWrapRef = useRef<HTMLDivElement | null>(null);
+  const drawerDragRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    originX: number;
+    originY: number;
+    width: number;
+    height: number;
+  } | null>(null);
+  const maxProgressRef = useRef(0);
 
   useEffect(() => {
     if (!open) return;
@@ -83,7 +130,57 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
     }
   }, [open, messages, loading]);
 
+  useEffect(() => {
+    if (!loading) {
+      maxProgressRef.current = 0;
+      return;
+    }
+    const startedAt = Date.now();
+    const timer = window.setInterval(() => {
+      const ms = Date.now() - startedAt;
+      setElapsedMs(ms);
+      // Gleichmäßiger Fortschritt während die KI analysiert (nie rückwärts, nie 100 % vor Abschluss)
+      const curvePct = Math.min(88, Math.round(16 + 72 * (1 - Math.exp(-ms / 1800))));
+      if (curvePct > maxProgressRef.current) {
+        maxProgressRef.current = curvePct;
+        const label =
+          curvePct < 24
+            ? `Katalog (${STYLE_BLOCKS.length} Bausteine) kompakt verpackt …`
+            : curvePct < 56
+              ? `KI prüft alle ${STYLE_BLOCKS.length} Bausteine …`
+              : 'Mix & fehlende Ideen werden zusammengestellt …';
+        setProgress({ percent: curvePct, label });
+      }
+    }, 120);
+    return () => window.clearInterval(timer);
+  }, [loading]);
+
+  useEffect(() => {
+    if (!open || variant !== 'drawer') return;
+    const clampCurrent = () => {
+      const el = drawerWrapRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      setDrawerPos((prev) => {
+        if (!prev) return prev;
+        return clampPointToViewport(
+          prev,
+          rect.width,
+          rect.height,
+          window.innerWidth,
+          window.innerHeight,
+        );
+      });
+    };
+    clampCurrent();
+    window.addEventListener('resize', clampCurrent);
+    return () => window.removeEventListener('resize', clampCurrent);
+  }, [open, variant]);
+
   if (!open) return null;
+
+  const hasUserKey = userApiKey.trim().length > 0;
+  const isMissingKey = apiKeyChecked && !hasUserKey && !hasServerKey;
 
   const submitPrompt = async (rawText: string) => {
     const prompt = rawText.trim();
@@ -97,47 +194,34 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
       createdAt: Date.now(),
     };
     onAddMessage(userMsg);
+    maxProgressRef.current = 8;
+    setElapsedMs(0);
+    setProgress({
+      percent: 8,
+      label: `Katalog (${STYLE_BLOCKS.length} Bausteine) wird vorbereitet …`,
+    });
     setLoading(true);
 
     try {
-      const compactCatalog = STYLE_BLOCKS.map((b) => ({
-        id: b.id,
-        name: b.name,
-        categoryId: b.categoryId,
-        subgroupId: b.subgroupId,
-        description: b.description,
-        tags: b.tags.slice(0, 5),
-      }));
-
-      const compactCategories = STYLE_CATEGORIES.map((c) => ({
-        id: c.id,
-        label: c.label,
-        subgroups: c.subgroups.map((s) => ({ id: s.id, label: s.label })),
-      }));
-
-      const res = await fetch('/api/ai/recommend', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      const { catalog, categories } = buildCompactAiPayload(STYLE_BLOCKS, STYLE_CATEGORIES);
+      const suggestion = await requestAiRecommendation(
+        {
           prompt,
-          catalog: compactCatalog,
-          categories: compactCategories,
+          catalog,
+          categories,
           activeIds,
           currentTemplateId: templateId,
           currentAppearance: previewAppearance,
-        }),
-      });
-
-      const payload = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        const errText =
-          typeof payload?.error === 'string'
-            ? payload.error
-            : `Fehler ${res.status}: Die KI-Anfrage ist fehlgeschlagen.`;
-        throw new Error(errText);
-      }
-
-      const suggestion = sanitizeAiMixResponse(payload, STYLE_BLOCKS_BY_ID);
+        },
+        STYLE_BLOCKS_BY_ID,
+        userApiKey,
+        (update) => {
+          if (update.percent >= maxProgressRef.current) {
+            maxProgressRef.current = update.percent;
+            setProgress(update);
+          }
+        },
+      );
 
       if (suggestion.missingBlocks.length > 0) {
         onRecordMissingBlocks(suggestion.missingBlocks, prompt);
@@ -159,11 +243,14 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
         err instanceof Error
           ? err.message
           : 'Die Verbindung zum KI-Assistenten konnte nicht hergestellt werden.';
+      const needsApiKey =
+        err instanceof AiRequestError ? err.needsApiKey : isApiKeyErrorMessage(message);
       onAddMessage({
         id: `err-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         role: 'assistant',
         text: message,
         isError: true,
+        needsApiKey,
         createdAt: Date.now(),
       });
     } finally {
@@ -176,20 +263,103 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
     submitPrompt(input);
   };
 
-  return (
+  const isDrawer = variant === 'drawer';
+
+  const handleDrawerPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isDrawer) return;
+    if ((e.target as HTMLElement).closest('button, a, input, textarea, select')) return;
+    const el = drawerWrapRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    drawerDragRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      originX: rect.left,
+      originY: rect.top,
+      width: rect.width,
+      height: rect.height,
+    };
+    setIsDraggingDrawer(true);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // synthetischer oder bereits beendeter Pointer
+    }
+  };
+
+  const handleDrawerPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = drawerDragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    const next = clampPointToViewport(
+      {
+        x: drag.originX + (e.clientX - drag.startX),
+        y: drag.originY + (e.clientY - drag.startY),
+      },
+      drag.width,
+      drag.height,
+      window.innerWidth,
+      window.innerHeight,
+    );
+    setDrawerPos(next);
+  };
+
+  const handleDrawerPointerEnd = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = drawerDragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    const next = clampPointToViewport(
+      {
+        x: drag.originX + (e.clientX - drag.startX),
+        y: drag.originY + (e.clientY - drag.startY),
+      },
+      drag.width,
+      drag.height,
+      window.innerWidth,
+      window.innerHeight,
+    );
+    setDrawerPos(next);
+    saveFloatingPos(FULLSCREEN_AI_DRAWER_POS_KEY, next);
+    drawerDragRef.current = null;
+    setIsDraggingDrawer(false);
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      // bereits freigegeben
+    }
+  };
+
+  const panelContent = (
     <div
-      className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-label="KI-Assistent"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+      role={isDrawer ? 'region' : undefined}
+      aria-label={isDrawer ? 'KI-Assistent' : undefined}
+      data-testid={isDrawer ? 'ai-assistant-drawer' : 'ai-assistant-modal'}
+      className={
+        isDrawer
+          ? 'bg-white/95 dark:bg-slate-900/95 backdrop-blur-md rounded-2xl border border-slate-200/90 dark:border-white/15 shadow-[0_20px_60px_rgba(15,23,42,0.28)] dark:shadow-[0_24px_64px_rgba(0,0,0,0.75)] w-[min(420px,calc(100vw-1rem))] h-[min(560px,calc(100vh-6rem))] flex flex-col overflow-hidden'
+          : 'bg-white/95 dark:bg-slate-900/95 backdrop-blur-md rounded-2xl border border-slate-200/80 dark:border-white/15 shadow-[0_24px_60px_rgba(15,23,42,0.18)] dark:shadow-[0_24px_64px_rgba(0,0,0,0.65)] w-full max-w-2xl max-h-[88vh] flex flex-col overflow-hidden'
+      }
     >
-      <div className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-md rounded-2xl border border-slate-200/80 dark:border-white/15 shadow-[0_24px_60px_rgba(15,23,42,0.18)] dark:shadow-[0_24px_64px_rgba(0,0,0,0.65)] w-full max-w-2xl max-h-[88vh] flex flex-col overflow-hidden">
-        {/* Kopfzeile */}
-        <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-slate-200/80 dark:border-white/10">
-          <div className="flex items-center gap-2.5 min-w-0">
+        {/* Kopfzeile (im Vollbild-Drawer zum Verschieben greifbar) */}
+        <div
+          data-testid={isDrawer ? 'ai-drawer-drag-handle' : undefined}
+          onPointerDown={isDrawer ? handleDrawerPointerDown : undefined}
+          onPointerMove={isDrawer ? handleDrawerPointerMove : undefined}
+          onPointerUp={isDrawer ? handleDrawerPointerEnd : undefined}
+          onPointerCancel={isDrawer ? handleDrawerPointerEnd : undefined}
+          title={isDrawer ? 'Ziehen, um das KI-Fenster zu verschieben' : undefined}
+          className={`flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 sm:py-4 border-b border-slate-200/80 dark:border-white/10 ${
+            isDrawer
+              ? `select-none touch-none ${isDraggingDrawer ? 'cursor-grabbing' : 'cursor-grab'}`
+              : ''
+          }`}
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            {isDrawer && (
+              <GripVertical
+                className="w-4 h-4 text-slate-400 dark:text-slate-500 shrink-0 -ml-1"
+                aria-hidden="true"
+              />
+            )}
             <span
               className="w-8 h-8 rounded-xl sm-rgb-btn-primary flex items-center justify-center shrink-0"
               aria-hidden="true"
@@ -229,6 +399,34 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
           </div>
         </div>
 
+        {/* Fehlermeldung bei fehlendem API-Key */}
+        {isMissingKey && (
+          <div
+            role="alert"
+            data-testid="assistant-missing-key-banner"
+            className="mx-5 mt-4 p-3.5 rounded-2xl border border-rose-500/35 bg-rose-500/10 text-rose-900 dark:text-rose-100 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          >
+            <div className="flex items-start gap-2.5 min-w-0">
+              <KeyRound className="w-4 h-4 shrink-0 mt-0.5 text-rose-500" aria-hidden="true" />
+              <div className="space-y-0.5">
+                <p className="font-bold">Kein API-Key vorhanden</p>
+                <p className="text-rose-800 dark:text-rose-200 leading-relaxed">
+                  Um den KI-Assistenten (z.&nbsp;B. auf GitHub Pages) zu nutzen, hinterlege bitte deinen eigenen Gemini API-Key in den Einstellungen.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={onOpenApiKeySettings}
+              data-testid="assistant-goto-settings-btn"
+              className="shrink-0 self-start sm:self-center inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <Settings className="w-3.5 h-3.5" aria-hidden="true" />
+              Zu den Einstellungen
+            </button>
+          </div>
+        )}
+
         {/* Chat-Verlauf */}
         <div
           ref={scrollRef}
@@ -241,7 +439,7 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
                   Beschreib mir deinen Wunsch-Look!
                 </p>
                 <p className="text-xs text-slate-600 dark:text-[#94a3b8] mt-1 leading-relaxed">
-                  Ich wähle die passenden Bausteine aus dem gesamten Katalog direkt für dich aus. Fehlt etwas (z. B. ein neues Sticker-Set oder ein Effekt), merke ich es automatisch in der Dev-Liste vor.
+                  Ich wähle die passenden Bausteine aus dem gesamten Katalog direkt für dich aus. Fehlt etwas (z.&nbsp;B. ein neues Sticker-Set oder ein Effekt), merke ich es automatisch in der Dev-Liste vor.
                 </p>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -271,13 +469,31 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
               }
 
               if (msg.isError) {
+                const showSettingsButton = msg.needsApiKey || isApiKeyErrorMessage(msg.text);
                 return (
                   <div
                     key={msg.id}
-                    className="p-3.5 rounded-2xl border border-rose-500/35 bg-rose-500/10 text-rose-800 dark:text-rose-200 text-xs flex items-start gap-2.5"
+                    role="alert"
+                    data-testid="assistant-error-message"
+                    className="p-3.5 rounded-2xl border border-rose-500/35 bg-rose-500/10 text-rose-800 dark:text-rose-200 text-xs flex flex-col gap-2.5"
                   >
-                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-500" aria-hidden="true" />
-                    <span className="leading-relaxed">{msg.text}</span>
+                    <div className="flex items-start gap-2.5">
+                      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-500" aria-hidden="true" />
+                      <span className="leading-relaxed">{msg.text}</span>
+                    </div>
+                    {showSettingsButton && (
+                      <div>
+                        <button
+                          type="button"
+                          onClick={onOpenApiKeySettings}
+                          data-testid="assistant-error-goto-settings-btn"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
+                        >
+                          <Settings className="w-3.5 h-3.5" aria-hidden="true" />
+                          Zu den Einstellungen
+                        </button>
+                      </div>
+                    )}
                   </div>
                 );
               }
@@ -369,9 +585,41 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
           )}
 
           {loading && (
-            <div className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-2xl border border-slate-200/80 dark:border-white/10 bg-slate-50/80 dark:bg-slate-950/60 text-xs text-slate-600 dark:text-[#94a3b8]">
-              <Loader2 className="w-3.5 h-3.5 animate-spin text-cyan-500" aria-hidden="true" />
-              Prüfe alle {STYLE_BLOCKS.length} Bausteine &amp; suche nach Lücken …
+            <div
+              data-testid="assistant-progress-card"
+              className="w-full max-w-md p-3.5 rounded-2xl border border-cyan-500/30 dark:border-cyan-400/25 bg-slate-50/90 dark:bg-slate-950/70 space-y-2 shadow-xs"
+            >
+              <div className="flex items-center justify-between gap-3 text-xs">
+                <span className="inline-flex items-center gap-2 font-medium text-[#0f172a] dark:text-[#f8fafc] min-w-0">
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-cyan-500 shrink-0" aria-hidden="true" />
+                  <span className="truncate">{progress.label || `Prüfe alle ${STYLE_BLOCKS.length} Bausteine …`}</span>
+                </span>
+                <span className="font-mono-ui text-[11px] font-semibold text-cyan-700 dark:text-cyan-400 whitespace-nowrap shrink-0">
+                  {progress.percent}&nbsp;%
+                </span>
+              </div>
+
+              <div
+                role="progressbar"
+                aria-label="Fortschritt der KI-Analyse"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={progress.percent}
+                data-testid="assistant-progress-bar"
+                className="w-full h-2 rounded-full bg-slate-200/90 dark:bg-slate-800/90 overflow-hidden"
+              >
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-cyan-500 via-violet-500 to-pink-500 transition-[width] duration-200 ease-out"
+                  style={{ width: `${Math.max(4, Math.min(100, progress.percent))}%` }}
+                />
+              </div>
+
+              <div className="flex items-center justify-between gap-2 text-[10.5px] text-slate-500 dark:text-[#94a3b8]">
+                <span>Kompakt-Modus aktiv (spart Token-Kontingent)</span>
+                <span className="font-mono-ui whitespace-nowrap">
+                  {(elapsedMs / 1000).toFixed(1).replace('.', ',')}&nbsp;s
+                </span>
+              </div>
             </div>
           )}
         </div>
@@ -400,6 +648,35 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
           </button>
         </form>
       </div>
+  );
+
+  if (isDrawer) {
+    return (
+      <div
+        ref={drawerWrapRef}
+        style={
+          drawerPos
+            ? { left: `${drawerPos.x}px`, top: `${drawerPos.y}px` }
+            : { right: '16px', bottom: '80px' }
+        }
+        className="fixed z-[45] pointer-events-auto"
+      >
+        {panelContent}
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label="KI-Assistent"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      {panelContent}
     </div>
   );
 };

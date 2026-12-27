@@ -32,28 +32,28 @@ const RESPONSE_SCHEMA = {
   properties: {
     reply: {
       type: 'string',
-      description: 'Kurze, freundliche Antwort auf Deutsch an den Nutzer, die den gewählten Mix erklärt und kurz erwähnt, falls Bausteine fehlen.',
+      description: 'Kurze, freundliche deutsche Antwort (Mix erklärt + ggf. fehlende Ideen erwähnt).',
     },
     selectedIds: {
       type: 'array',
       items: { type: 'string' },
-      description: 'Ausschließlich gültige IDs aus dem bereitgestellten Katalog (3 bis 14 Stück). NIEMALS IDs erfinden.',
+      description: 'Nur exakte IDs aus dem Katalog (3–14 Stück). Nie erfinden.',
     },
     templateId: {
       type: 'string',
-      description: 'Passende Demo-Webseite: profile, club, portfolio oder shop.',
+      description: 'profile | club | portfolio | shop',
     },
     appearance: {
       type: 'string',
-      description: 'Hell oder Dunkel für die Demo-Webseite: light oder dark.',
+      description: 'light | dark (nur Demo-Webseite)',
     },
     colorFocus: {
       type: 'object',
       properties: {
         enabled: { type: 'boolean' },
-        hex: { type: 'string', description: 'Hex-Farbe im Format #RRGGBB' },
-        name: { type: 'string', description: 'Kurzer deutscher Farbname' },
-        strength: { type: 'number', description: 'Fokus-Stärke zwischen 0 und 100' },
+        hex: { type: 'string', description: '#RRGGBB' },
+        name: { type: 'string', description: 'Farbname auf Deutsch' },
+        strength: { type: 'number', description: '0–100' },
       },
       required: ['enabled', 'hex', 'name', 'strength'],
     },
@@ -62,15 +62,15 @@ const RESPONSE_SCHEMA = {
       items: {
         type: 'object',
         properties: {
-          name: { type: 'string', description: 'Kurzer deutscher Name für den fehlenden Baustein.' },
-          category: { type: 'string', description: 'Passende categoryId: backgrounds, effects, styles, colors, shapes oder typography.' },
-          subgroup: { type: 'string', description: 'Passende subgroupId aus der gewählten Kategorie.' },
-          description: { type: 'string', description: 'Konkrete visuelle Wirkung des fehlenden Bausteins.' },
-          reason: { type: 'string', description: 'Warum dieser Baustein fehlt und wie er den Wunsch verbessert.' },
+          name: { type: 'string' },
+          category: { type: 'string', description: 'categoryId' },
+          subgroup: { type: 'string', description: 'subgroupId' },
+          description: { type: 'string', description: 'Visuelle Wirkung' },
+          reason: { type: 'string', description: 'Warum es fehlt / Nutzen' },
         },
         required: ['name', 'category', 'subgroup', 'description', 'reason'],
       },
-      description: 'Nur echte Lücken im Katalog. Wenn alles im Katalog vorhanden ist, leeres Array [].',
+      description: 'Nur echte Lücken im Katalog, sonst [].',
     },
   },
   required: ['reply', 'selectedIds', 'missingBlocks'],
@@ -124,12 +124,19 @@ async function startServer() {
   const app = express();
   app.use(express.json({ limit: '768kb' }));
 
+  app.get('/api/ai/status', (_req, res) => {
+    const apiKey = process.env.GEMINI_API_KEY?.trim();
+    const hasServerKey = Boolean(apiKey && apiKey !== 'MY_GEMINI_API_KEY');
+    return res.json({ hasServerKey });
+  });
+
   app.post('/api/ai/recommend', async (req, res) => {
     try {
       const apiKey = process.env.GEMINI_API_KEY?.trim();
       if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
         return res.status(503).json({
-          error: 'Der Gemini API-Schlüssel ist auf dem Server nicht hinterlegt. Bitte prüfe die Einstellungen unter Settings > Secrets.',
+          code: 'MISSING_KEY',
+          error: 'Es ist aktuell kein Gemini API-Key hinterlegt. Bitte trage deinen eigenen API-Key in den Einstellungen ein.',
         });
       }
 
@@ -153,42 +160,50 @@ async function startServer() {
 
       const validIdSet = new Set(catalog.map((c) => c.id));
 
-      // Kompakte Darstellung, damit auch 500+ Bausteine mühelos in den Kontext passen
-      const catalogText = catalog
-        .map((b) => `- ${b.id} | ${b.categoryId}/${b.subgroupId} | ${b.name}${b.description ? ` — ${b.description}` : ''}`)
+      // Gruppierte Kompakt-Darstellung: ~70 % weniger Eingabe-Tokens bei 100 % aller Bausteine
+      const groupedCatalog = new Map<string, string[]>();
+      for (const b of catalog) {
+        const groupKey = `${b.categoryId}/${b.subgroupId}`;
+        const list = groupedCatalog.get(groupKey);
+        const entry = `${b.id}:${b.name}`;
+        if (list) {
+          list.push(entry);
+        } else {
+          groupedCatalog.set(groupKey, [entry]);
+        }
+      }
+      const catalogText = Array.from(groupedCatalog.entries())
+        .map(([groupKey, entries]) => `[${groupKey}] ${entries.join('|')}`)
         .join('\n');
 
       const categoriesText = categories
-        .map((c) => `- ${c.id} (${c.label}): ${c.subgroups.map((s) => `${s.id} (${s.label})`).join(', ')}`)
+        .map((c) => `${c.id}(${c.label}):${c.subgroups.map((s) => s.id).join(',')}`)
         .join('\n');
 
       const systemInstruction = [
-        'Du bist der freundliche Design-Assistent von „StyleMixer“ (StilMixer), einer Web-App zum freien Kombinieren von Design-Bausteinen.',
-        'DEINE WICHTIGSTEN REGELN:',
-        '1. Prüfe ZUERST den gesamten bereitgestellten Baustein-Katalog sorgfältig (egal wie groß er ist) und stelle aus den vorhandenen Bausteinen den bestmöglichen, harmonischen Mix (3 bis 14 Bausteine) für den Wunsch des Nutzers zusammen.',
-        '2. Wähle in `selectedIds` AUSSCHLIESSLICH exakte IDs aus der Katalog-Liste. ERFINDE NIEMALS falsche oder nicht vorhandene IDs.',
-        '3. Prüfe gleichzeitig, ob der Nutzer sich etwas wünscht, das im Katalog wirklich FEHLT (z. B. ein fehlendes Sticker-Thema, ein bestimmter Hintergrund, ein spezieller Maus-Effekt, eine Oberfläche, Epoche oder Schriftwirkung) oder ob ein fehlender Baustein das Ergebnis deutlich verbessern würde.',
-        '4. Trage solche echten Lücken separat in `missingBlocks` ein – mit `name`, `category` (categoryId), `subgroup` (subgroupId), `description` (klare visuelle Wirkung) und `reason` (warum es fehlt / was es verbessert). Wenn der Katalog bereits alles Gewünschte abdeckt, lasse `missingBlocks` leer (`[]`).',
-        '5. Wenn es Einträge in `missingBlocks` gibt, erwähne diese kurz und freundlich in `reply` (z. B. dass sie automatisch auf die Ideen-Liste gesetzt wurden).',
-        '6. Halte `appearance` (nur für die Demo-Webseite: `light` oder `dark`) konsistent zu deinen gewählten Polaritäts-Bausteinen (`col-light` vs. `col-dark`/`col-oled`). Wähle eine passende `templateId` (`profile`, `club`, `portfolio`, `shop`) und optional `colorFocus`.',
-        '7. Antworte immer auf Deutsch, locker, klar und verständlich.',
+        'Du bist der freundliche Design-Assistent von StyleMixer (StilMixer).',
+        'Regeln:',
+        '1. Prüfe den gesamten Katalog und baue einen harmonischen Mix (3–14 Bausteine) für den Nutzerwunsch.',
+        '2. `selectedIds` darf NUR exakte IDs aus dem Katalog enthalten. Niemals IDs erfinden.',
+        '3. Echte Lücken (fehlende Sticker, Effekte, Hintergründe, Stile, Schriften) separat in `missingBlocks` eintragen (name, category=categoryId, subgroup=subgroupId, description, reason). Sonst `[]`.',
+        '4. Falls `missingBlocks` nicht leer ist, erwähne sie kurz in `reply` (auf die Ideen-Liste gesetzt).',
+        '5. `appearance` (light|dark, nur Demo-Webseite) konsistent zu Polaritäts-Bausteinen (`col-light` vs. `col-dark`/`col-oled`). Passende `templateId` und optional `colorFocus`.',
+        '6. Antworte kurz, freundlich und auf Deutsch.',
       ].join('\n');
 
       const userMessage = [
-        `Wunsch des Nutzers:\n"${prompt}"`,
-        '',
-        `Aktueller Stand: Vorlage="${currentTemplateId}", Demo-Webseite="${currentAppearance}", aktive IDs=[${activeIds.join(', ')}]`,
-        '',
-        `Verfügbare Kategorien & Untergruppen:\n${categoriesText}`,
-        '',
-        `Gesamter Baustein-Katalog (${catalog.length} Einträge):\n${catalogText}`,
-      ].join('\n');
+        `Wunsch: "${prompt}"`,
+        `Aktuell: tpl=${currentTemplateId}, mode=${currentAppearance}, ids=[${activeIds.join(',')}]`,
+        `Kategorien:\n${categoriesText}`,
+        `Katalog (${catalog.length} Bausteine, Format [kat/sub] id:Name|...):\n${catalogText}`,
+      ].join('\n\n');
 
       const interaction = await ai.interactions.create({
-        model: 'gemini-helium',
+        model: 'gemini-3.5-flash-lite',
         input: userMessage,
         system_instruction: systemInstruction,
         store: false,
+        generation_config: { thinking_level: 'low' },
         response_format: {
           type: 'text',
           mime_type: 'application/json',
@@ -228,11 +243,13 @@ async function startServer() {
       const message = err instanceof Error ? err.message : 'Unbekannter Serverfehler';
       if (/PERMISSION_DENIED|API_KEY_INVALID|403|401/i.test(message)) {
         return res.status(403).json({
-          error: 'Der Gemini API-Schlüssel wurde abgelehnt. Bitte prüfe deinen Schlüssel unter Settings > Secrets.',
+          code: 'INVALID_KEY',
+          error: 'Der Gemini API-Key wurde abgelehnt oder ist ungültig. Bitte prüfe deinen Key oder trage einen eigenen API-Key in den Einstellungen ein.',
         });
       }
       if (/RESOURCE_EXHAUSTED|429/i.test(message)) {
         return res.status(429).json({
+          code: 'QUOTA',
           error: 'Das Anfrage-Kontingent für Gemini ist vorübergehend erreicht. Bitte versuche es gleich noch einmal.',
         });
       }

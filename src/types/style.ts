@@ -297,6 +297,7 @@ export interface AssistantMessage {
   text: string;
   suggestion?: AiMixSuggestion;
   isError?: boolean;
+  needsApiKey?: boolean;
   createdAt: number;
 }
 
