@@ -4,12 +4,14 @@ import {
   FileText,
   Heart,
   Layers,
+  Lightbulb,
   Monitor,
   Moon,
   RotateCcw,
   Settings,
   SlidersHorizontal,
   Smartphone,
+  Sparkles,
   Sun,
   Tablet,
   X,
@@ -20,11 +22,15 @@ import { getMediumModeBlocks } from './data/mediumMode';
 import { getSimpleModeBlocks } from './data/simpleMode';
 import { DEMO_TEMPLATE_LIST } from './data/templates';
 import {
+  AiMixSuggestion,
   AppearanceMode,
+  AssistantMessage,
+  BacklogBlockItem,
   ColorFocusState,
   DemoTemplateId,
   DeviceMode,
   ExperienceMode,
+  MissingBlockProposal,
   ReferenceImage,
   SavedMix,
 } from './types/style';
@@ -34,12 +40,19 @@ import {
   generateSurpriseState,
   toggleBlockWithAppearance,
 } from './utils/styleEngine';
+import {
+  loadMissingBlocks,
+  mergeMissingBlocks,
+  saveMissingBlocks,
+} from './utils/missingBlocks';
 import { DemoPreview } from './components/DemoPreview';
 import { MixerSidebar } from './components/MixerSidebar';
 import { FavoritesModal } from './components/FavoritesModal';
 import { ExportModal } from './components/ExportModal';
 import { ModeChooserModal } from './components/ModeChooserModal';
 import { SettingsModal } from './components/SettingsModal';
+import { AiAssistantModal } from './components/AiAssistantModal';
+import { MissingBlocksModal } from './components/MissingBlocksModal';
 
 const STORAGE_KEY = 'stilmixer.favorites.v1';
 const MODE_STORAGE_KEY = 'stilmixer.mode.v1';
@@ -142,9 +155,13 @@ export default function App() {
   const [deviceMode, setDeviceMode] = useState<DeviceMode>('desktop');
   const [favorites, setFavorites] = useState<SavedMix[]>(() => loadFavorites());
   const [referenceImages, setReferenceImages] = useState<ReferenceImage[]>(() => loadReferenceImages());
+  const [missingBlocks, setMissingBlocks] = useState<BacklogBlockItem[]>(() => loadMissingBlocks());
+  const [assistantMessages, setAssistantMessages] = useState<AssistantMessage[]>([]);
   const [favoritesOpen, setFavoritesOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [assistantOpen, setAssistantOpen] = useState(false);
+  const [backlogOpen, setBacklogOpen] = useState(false);
   const [mobilePane, setMobilePane] = useState<'preview' | 'controls'>('preview');
   const previewContainerRef = useRef<HTMLDivElement>(null);
 
@@ -163,6 +180,10 @@ export default function App() {
       // Speicher voll oder blockiert
     }
   }, [referenceImages]);
+
+  useEffect(() => {
+    saveMissingBlocks(missingBlocks);
+  }, [missingBlocks]);
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', shellAppearance === 'dark');
@@ -273,6 +294,54 @@ export default function App() {
     setReferenceImages((prev) => prev.filter((img) => img.id !== id));
   };
 
+  const handleRecordMissingBlocks = (incoming: MissingBlockProposal[], prompt: string) => {
+    let addedCount = 0;
+    let incrementedCount = 0;
+    setMissingBlocks((prev) => {
+      const merged = mergeMissingBlocks(prev, incoming, prompt);
+      addedCount = merged.added.length;
+      incrementedCount = merged.incremented.length;
+      return merged.items;
+    });
+    return { addedCount, incrementedCount };
+  };
+
+  const handleToggleBacklogStatus = (id: string) => {
+    setMissingBlocks((prev) =>
+      prev.map((item) =>
+        item.id === id ? { ...item, status: item.status === 'done' ? 'open' : 'done' } : item,
+      ),
+    );
+  };
+
+  const handleDeleteBacklogItem = (id: string) => {
+    setMissingBlocks((prev) => prev.filter((item) => item.id !== id));
+  };
+
+  const handleClearDoneBacklog = () => {
+    setMissingBlocks((prev) => prev.filter((item) => item.status !== 'done'));
+  };
+
+  const handleApplyAiSuggestion = (suggestion: AiMixSuggestion) => {
+    if (suggestion.selectedIds.length > 0) {
+      const nextAppearance = suggestion.appearance ?? previewAppearance;
+      const cleanedIds = applyAppearanceSwitch(suggestion.selectedIds, nextAppearance);
+      setActiveIds(cleanedIds.length > 0 ? cleanedIds : suggestion.selectedIds);
+    }
+    if (suggestion.templateId) {
+      setTemplateId(suggestion.templateId);
+    }
+    if (suggestion.appearance === 'light' || suggestion.appearance === 'dark') {
+      // Nur Demo-Webseite umschalten – App-Oberfläche bleibt unberührt
+      setPreviewAppearance(suggestion.appearance);
+    }
+    if (suggestion.colorFocus) {
+      setColorFocus(suggestion.colorFocus);
+    }
+  };
+
+  const openBacklogCount = missingBlocks.filter((i) => i.status === 'open').length;
+
   const isSimple = mode === 'simple';
   const isShellDark = shellAppearance === 'dark';
   const isPreviewDark = previewAppearance === 'dark';
@@ -349,18 +418,44 @@ export default function App() {
         <nav className="hidden md:flex items-center gap-1" aria-label="Schnellaktionen">
           <button
             type="button"
+            onClick={() => setAssistantOpen(true)}
+            data-testid="header-ai-assistant-btn"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-cyan-700 dark:text-cyan-300 rounded-xl bg-cyan-500/10 border border-cyan-500/25 hover:bg-cyan-500/20 transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+            KI-Assistent
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setBacklogOpen(true)}
+            data-testid="header-backlog-btn"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-[#0f172a] dark:text-[#f8fafc] rounded-xl hover:bg-slate-200/60 dark:hover:bg-white/10 transition-colors cursor-pointer whitespace-nowrap"
+            title="Fehlende Bausteine / Dev-Liste"
+          >
+            <Lightbulb className="w-3.5 h-3.5 text-amber-500" aria-hidden="true" />
+            <span className="hidden lg:inline">Dev-Liste</span>
+            {openBacklogCount > 0 && (
+              <span className="font-mono-ui text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-700 dark:text-amber-300 leading-none">
+                {openBacklogCount}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
             onClick={handleSurprise}
-            className="inline-flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 text-xs font-medium text-[#0f172a] dark:text-[#f8fafc] rounded-xl hover:bg-slate-200/60 dark:hover:bg-white/10 transition-colors cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-2 py-1.5 text-xs font-medium text-[#0f172a] dark:text-[#f8fafc] rounded-xl hover:bg-slate-200/60 dark:hover:bg-white/10 transition-colors cursor-pointer whitespace-nowrap"
           >
             <Dice5 className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" aria-hidden="true" />
-            {isSimple ? 'Zufall' : 'Überrasch mich'}
+            <span className="hidden lg:inline">{isSimple ? 'Zufall' : 'Überrasch mich'}</span>
           </button>
 
           {!isSimple && (
             <button
               type="button"
               onClick={handleOnePerCategory}
-              className="hidden lg:inline-flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 text-xs font-medium text-[#0f172a] dark:text-[#f8fafc] rounded-xl hover:bg-slate-200/60 dark:hover:bg-white/10 transition-colors cursor-pointer whitespace-nowrap"
+              className="hidden 2xl:inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-[#0f172a] dark:text-[#f8fafc] rounded-xl hover:bg-slate-200/60 dark:hover:bg-white/10 transition-colors cursor-pointer whitespace-nowrap"
             >
               <Layers className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400" aria-hidden="true" />
               Pro Kategorie 1
@@ -370,26 +465,29 @@ export default function App() {
           <button
             type="button"
             onClick={() => setFavoritesOpen(true)}
-            className="inline-flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 text-xs font-medium text-[#0f172a] dark:text-[#f8fafc] rounded-xl hover:bg-slate-200/60 dark:hover:bg-white/10 transition-colors cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-2 py-1.5 text-xs font-medium text-[#0f172a] dark:text-[#f8fafc] rounded-xl hover:bg-slate-200/60 dark:hover:bg-white/10 transition-colors cursor-pointer whitespace-nowrap"
           >
             <Heart className="w-3.5 h-3.5 text-pink-600 dark:text-pink-400" aria-hidden="true" />
-            {isSimple ? `Favorit merken (${favorites.length})` : `Favoriten (${favorites.length})`}
+            <span className="hidden xl:inline">{isSimple ? `Favorit merken (${favorites.length})` : `Favoriten (${favorites.length})`}</span>
+            <span className="xl:hidden">{favorites.length}</span>
           </button>
 
           <button
             type="button"
             onClick={handleReset}
-            className="inline-flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 text-xs font-medium text-slate-600 dark:text-[#94a3b8] rounded-xl hover:bg-slate-200/60 dark:hover:bg-white/10 hover:text-[#0f172a] dark:hover:text-[#f8fafc] transition-colors cursor-pointer whitespace-nowrap"
+            title="Zurücksetzen"
+            aria-label="Zurücksetzen"
+            className="inline-flex items-center gap-1.5 px-2 py-1.5 text-xs font-medium text-slate-600 dark:text-[#94a3b8] rounded-xl hover:bg-slate-200/60 dark:hover:bg-white/10 hover:text-[#0f172a] dark:hover:text-[#f8fafc] transition-colors cursor-pointer whitespace-nowrap"
           >
             <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-            Zurücksetzen
+            <span className="hidden 2xl:inline">Zurücksetzen</span>
           </button>
         </nav>
 
         {/* Rechte Aktionen: Live-Status-Chip + Theme-Switcher (Sonne/Mond) + RGB Export-Button */}
         <div className="flex items-center gap-1 sm:gap-2 shrink-0">
           <div
-            className="hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/75 dark:bg-slate-800/70 backdrop-blur-md border border-slate-200/80 dark:border-white/10 text-[11px] font-medium text-[#0f172a] dark:text-[#f8fafc] whitespace-nowrap"
+            className="hidden 2xl:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/75 dark:bg-slate-800/70 backdrop-blur-md border border-slate-200/80 dark:border-white/10 text-[11px] font-medium text-[#0f172a] dark:text-[#f8fafc] whitespace-nowrap"
             aria-label={`${activeIds.length} aktive Design-Bausteine`}
           >
             <span
@@ -572,6 +670,22 @@ export default function App() {
 
           {/* Mobile Schnellaktionen */}
           <div className="md:hidden px-4 py-2 bg-white/70 dark:bg-slate-900/60 border-b border-slate-200/80 dark:border-white/10 flex items-center gap-1.5 overflow-x-auto sm-scroll">
+            <button
+              type="button"
+              onClick={() => setAssistantOpen(true)}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold rounded-lg border border-cyan-500/30 bg-cyan-500/10 text-cyan-700 dark:text-cyan-300 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Sparkles className="w-3 h-3" aria-hidden="true" />
+              KI-Assistent
+            </button>
+            <button
+              type="button"
+              onClick={() => setBacklogOpen(true)}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium rounded-lg border border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Lightbulb className="w-3 h-3" aria-hidden="true" />
+              Dev-Liste{openBacklogCount > 0 ? ` (${openBacklogCount})` : ''}
+            </button>
             <button
               type="button"
               onClick={handleSurprise}
@@ -762,6 +876,30 @@ export default function App() {
         onChangePreviewAppearance={handleSetPreviewAppearance}
         mode={mode}
         onSelectMode={handleSelectMode}
+      />
+
+      <AiAssistantModal
+        open={assistantOpen}
+        onClose={() => setAssistantOpen(false)}
+        activeIds={activeIds}
+        templateId={templateId}
+        previewAppearance={previewAppearance}
+        messages={assistantMessages}
+        onAddMessage={(msg) => setAssistantMessages((prev) => [...prev, msg])}
+        onApplySuggestion={handleApplyAiSuggestion}
+        onRecordMissingBlocks={handleRecordMissingBlocks}
+        openBacklogCount={openBacklogCount}
+        onOpenBacklog={() => setBacklogOpen(true)}
+      />
+
+      <MissingBlocksModal
+        open={backlogOpen}
+        onClose={() => setBacklogOpen(false)}
+        items={missingBlocks}
+        onToggleStatus={handleToggleBacklogStatus}
+        onDeleteItem={handleDeleteBacklogItem}
+        onClearDone={handleClearDoneBacklog}
+        onOpenAssistant={() => setAssistantOpen(true)}
       />
     </div>
   );

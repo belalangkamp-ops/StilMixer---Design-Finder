@@ -252,3 +252,51 @@ export interface DemoTemplate {
   footerNote: string;
   footerLinks: string[];
 }
+
+export interface MissingBlockProposal {
+  /** Kurzer, prägnanter Name auf Deutsch */
+  name: string;
+  /** Hauptkategorie (z. B. "effects" / "Licht, Glas & Spezialeffekte") */
+  category: string;
+  /** Untergruppe (z. B. "interactive-fx" / "Interaktiv & Maus-Effekte") */
+  subgroup: string;
+  /** Konkrete visuelle Wirkung des vorgeschlagenen Bausteins */
+  description: string;
+  /** Warum dieser Baustein fehlt bzw. wie er den Wunsch verbessert */
+  reason: string;
+}
+
+export interface BacklogBlockItem extends MissingBlockProposal {
+  id: string;
+  /** Wie oft ein gleicher oder sehr ähnlicher Baustein gewünscht wurde */
+  count: number;
+  status: 'open' | 'done';
+  lastPrompt?: string;
+  firstSeenAt: number;
+  lastSeenAt: number;
+}
+
+export interface AiMixSuggestion {
+  reply: string;
+  selectedIds: string[];
+  droppedInvalidIds: string[];
+  templateId?: DemoTemplateId;
+  appearance?: AppearanceMode;
+  colorFocus?: {
+    enabled: boolean;
+    hex: string;
+    name: string;
+    strength: number;
+  };
+  missingBlocks: MissingBlockProposal[];
+}
+
+export interface AssistantMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  text: string;
+  suggestion?: AiMixSuggestion;
+  isError?: boolean;
+  createdAt: number;
+}
+
