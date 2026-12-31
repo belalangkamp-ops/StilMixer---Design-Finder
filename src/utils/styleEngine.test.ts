@@ -446,3 +446,182 @@ test('generateSurpriseState rotates demo template, base color, focus strength, a
   assert.ok(!/stilmixer|stylemixer/i.test(mediumPrompt));
 });
 
+test('buildAiDesignPrompt includes KI-Assistent topic, custom look, layout explanation, custom blocks, web images, and optional free-canvas code', () => {
+  const prompt = buildAiDesignPrompt({
+    activeIds: ['typ-pixel'],
+    colorFocus: { enabled: true, hex: '#16A34A', name: 'Grün', strength: 80 },
+    appearance: 'dark',
+    mode: 'advanced',
+    templateId: 'profile',
+    lookup: STYLE_BLOCKS_BY_ID,
+    useCustomLayout: true,
+    useFreeCanvas: false,
+    aiCreations: {
+      topic: 'Minecraft-Server',
+      themeEnabled: true,
+      customTheme: {
+        name: 'Minecraft-Blockwelt',
+        summary: 'Alle Karten und Fenster wirken wie echte Pixel-Blöcke mit Gras-Muster und 3D-Kanten.',
+        bg: '#1c2b1e',
+        bgPattern: 'pixel-grass',
+        bgPatternColor: 'rgba(0,0,0,0.2)',
+        bgSize: 32,
+        surface: '#3b3b3b',
+        surfaceAlt: '#4f4f4f',
+        surfaceBorder: '#111111',
+        surfaceBorderWidth: 3,
+        surfaceBorderStyle: 'solid',
+        windowChrome: 'minecraft',
+        cardShadow: 'minecraft-bevel',
+        cardRadius: 0,
+        buttonRadius: 0,
+        buttonStyle: 'minecraft',
+        text: '#f8fafc',
+        muted: '#cbd5e1',
+        accent: '#22c55e',
+        accent2: '#38bdf8',
+        accentText: '#052e16',
+        fontFamily: 'pixel',
+        headingTransform: 'uppercase',
+        pixelated: true,
+        letterSpacing: 0.04,
+        navStyle: 'minecraft-hotbar',
+        extraEffect: 'floating-pixels',
+      },
+      customLayouts: [
+        {
+          id: 'mc-server',
+          tabLabel: 'Minecraft-Welt',
+          summary: 'Startseite für einen Community-Server mit Hero, Inventar-Leiste und Beitritts-Formular.',
+          brand: 'BlockCraft',
+          navLinks: ['Server', 'Regeln'],
+          navCta: 'Beitreten',
+          footerNote: 'BlockCraft Server',
+          sections: [
+            {
+              type: 'inventory',
+              heading: 'Server-Features',
+              slots: [{ icon: 'pickaxe', label: 'Survival', count: 64 }],
+            },
+          ],
+          createdAt: 1,
+        },
+      ],
+      activeLayoutId: 'mc-server',
+      freeCanvases: [],
+      activeCanvasId: null,
+      customBlocks: [
+        {
+          id: 'hotbar-nav',
+          name: 'Hotbar-Navigation',
+          description: 'Ersetzt die normale Menüleiste durch eine echte Minecraft-Hotbar mit Rahmen-Slots.',
+          category: 'Navigation',
+          replaces: 'Standard-Header',
+          enabled: true,
+          accentColor: '#22c55e',
+          cssEffect: { windowChrome: 'minecraft', pixelated: true },
+        },
+        {
+          id: 'disabled-block',
+          name: 'Ausgeschalteter Block',
+          description: 'Darf nicht im Prompt auftauchen.',
+          category: 'Test',
+          enabled: false,
+          accentColor: '#ef4444',
+        },
+      ],
+      webImages: [
+        {
+          id: 'forest',
+          url: 'https://upload.wikimedia.org/wikipedia/commons/a/ab/Forest.jpg',
+          alt: 'Nadelwald bei Sonnenuntergang',
+          query: 'pine forest',
+          placement: 'hero',
+          frame: 'pixel',
+          borderColor: '#22c55e',
+          borderRadius: 0,
+          opacity: 0.85,
+          blur: 0,
+          grayscale: 0,
+          saturate: 110,
+          contrast: 105,
+          brightness: 100,
+          objectFit: 'cover',
+          pixelated: true,
+          shadow: 'hard-pixel',
+          rotation: 0,
+          widthPercent: 100,
+        },
+      ],
+      updatedAt: 1,
+    },
+  });
+
+  assert.ok(!/stilmixer|stylemixer/i.test(prompt), 'Prompt must stay self-contained without tool name');
+  assert.ok(prompt.includes('Thema / Projekt-Ausrichtung: Minecraft-Server'));
+  assert.ok(prompt.includes('Minecraft-Blockwelt'));
+  assert.ok(prompt.includes('Pixel-Gras-Muster'));
+  assert.ok(prompt.includes('Startseite für einen Community-Server'));
+  assert.ok(prompt.includes('Inventar- / Slot-Raster'));
+  assert.ok(prompt.includes('Hotbar-Navigation'));
+  assert.ok(prompt.includes('Ersetzt die normale Menüleiste'));
+  assert.ok(!prompt.includes('Ausgeschalteter Block'));
+  assert.ok(prompt.includes('Nadelwald bei Sonnenuntergang'));
+  assert.ok(prompt.includes('eckiger Pixel-Rahmen'));
+  assert.ok(prompt.includes('Deckkraft: 85 %'));
+  assert.ok(prompt.includes('5. Beigefügte Beispielbilder'));
+  assert.ok(prompt.includes('6. Verbindlicher Schutz bestehender Inhalte'));
+
+  // Free canvas code is included only when explicitly toggled on
+  const baseCanvasState = {
+    topic: 'Retro-OS-Desktop',
+    themeEnabled: false,
+    customTheme: null,
+    customLayouts: [],
+    activeLayoutId: null,
+    freeCanvases: [
+      {
+        id: 'retro-os',
+        tabLabel: 'Retro-OS',
+        title: 'Retro-OS-Desktop',
+        summary: 'Ein kompletter Desktop mit ziehbaren Fenstern und Taskleiste.',
+        features: ['HTML+CSS', 'Interaktiv'],
+        html: '<div class="win">Hallo Welt</div>',
+        css: '.win { border: 2px outset #fff; }',
+        js: 'console.log("retro");',
+        createdAt: 1,
+      },
+    ],
+    activeCanvasId: 'retro-os',
+    customBlocks: [],
+    webImages: [],
+    updatedAt: 1,
+  };
+
+  const withoutCode = buildAiDesignPrompt({
+    activeIds: [],
+    colorFocus: { enabled: false, hex: '#16A34A', name: 'Grün', strength: 75 },
+    appearance: 'light',
+    mode: 'advanced',
+    aiCreations: baseCanvasState,
+    useFreeCanvas: true,
+    includeFreeCanvasCode: false,
+  });
+  assert.ok(withoutCode.includes('Ein kompletter Desktop mit ziehbaren Fenstern'));
+  assert.ok(!withoutCode.includes('<div class="win">Hallo Welt</div>'));
+
+  const withCode = buildAiDesignPrompt({
+    activeIds: [],
+    colorFocus: { enabled: false, hex: '#16A34A', name: 'Grün', strength: 75 },
+    appearance: 'light',
+    mode: 'advanced',
+    aiCreations: baseCanvasState,
+    useFreeCanvas: true,
+    includeFreeCanvasCode: true,
+  });
+  assert.ok(withCode.includes('<div class="win">Hallo Welt</div>'));
+  assert.ok(withCode.includes('.win { border: 2px outset #fff; }'));
+  assert.ok(withCode.includes('console.log("retro");'));
+});
+
+

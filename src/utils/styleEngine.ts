@@ -1,4 +1,11 @@
 import {
+  AiCreationsState,
+  AiCustomBlock,
+  AiCustomLayout,
+  AiCustomTheme,
+  AiFreeCanvas,
+  AiLayoutSection,
+  AiWebImage,
   AppearanceMode,
   ColorFocusState,
   DemoTemplateId,
@@ -547,10 +554,14 @@ export function buildRecipeText(
   colorFocus: ColorFocusState,
   lookup: Record<string, StyleBlock> = STYLE_BLOCKS_BY_ID,
   appearance: AppearanceMode = 'light',
+  aiCreations?: AiCreationsState,
 ): string {
   const blocks = activeIds.map((id) => lookup[id]).filter((b): b is StyleBlock => Boolean(b));
   const lines: string[] = ['StilMixer – Mein Design-Rezept', '=============================='];
 
+  if (aiCreations?.topic?.trim()) {
+    lines.push(`Thema: ${aiCreations.topic.trim()}`);
+  }
   lines.push(`Darstellung: ${appearance === 'dark' ? 'Dunkel (Dark Mode)' : 'Hell (Light Mode)'}`);
 
   if (colorFocus.enabled) {
@@ -568,6 +579,19 @@ export function buildRecipeText(
       if (catBlocks.length > 0) {
         lines.push(`• ${cat.shortLabel}: ${catBlocks.map((b) => b.name).join(', ')}`);
       }
+    }
+  }
+
+  if (aiCreations) {
+    const enabledCustomBlocks = aiCreations.customBlocks.filter((b) => b.enabled);
+    if (aiCreations.themeEnabled && aiCreations.customTheme) {
+      lines.push(`• Eigener Look: ${aiCreations.customTheme.name} – ${aiCreations.customTheme.summary}`);
+    }
+    if (enabledCustomBlocks.length > 0) {
+      lines.push(`• Eigene KI-Bausteine (${enabledCustomBlocks.length}): ${enabledCustomBlocks.map((b) => b.name).join(', ')}`);
+    }
+    if (aiCreations.webImages.length > 0) {
+      lines.push(`• Web-Bilder (${aiCreations.webImages.length}): ${aiCreations.webImages.map((img) => img.alt || img.query).join(', ')}`);
     }
   }
 
@@ -878,6 +902,202 @@ export interface AiDesignPromptInput {
   includeBriefImage?: boolean;
   referenceImages?: Pick<ReferenceImage, 'name'>[];
   lookup?: Record<string, StyleBlock>;
+  aiCreations?: AiCreationsState;
+  useCustomLayout?: boolean;
+  useFreeCanvas?: boolean;
+  topicOverride?: string;
+  includeFreeCanvasCode?: boolean;
+}
+
+const WINDOW_CHROME_LABELS: Record<AiCustomTheme['windowChrome'], string> = {
+  default: 'Modernes Standard-Fenster',
+  minecraft: 'Block- / Minecraft-Stil mit abgesetzten Pixelflächen und dicker Kante',
+  'retro-os': 'Klassisches Retro-Betriebssystem-Fenster mit Titelleiste',
+  terminal: 'Terminal- / Kommandozeilen-Rahmen',
+  blueprint: 'Technischer Bauplan-Rahmen',
+  comic: 'Comic-Rahmen mit klaren Konturen',
+  'glass-hud': 'Halbtransparentes Sci-Fi-Glas-HUD',
+  parchment: 'Pergament- / Buchseiten-Look',
+  'neon-frame': 'Leuchtender Neon-Rahmen',
+};
+
+const BG_PATTERN_LABELS: Record<AiCustomTheme['bgPattern'], string> = {
+  none: 'Ohne Zusatzmuster',
+  grid: 'Feines Raster',
+  'pixel-grass': 'Pixel-Gras-Muster',
+  'pixel-stone': 'Pixel-Stein-Muster',
+  dots: 'Punktraster',
+  stripes: 'Streifenmuster',
+  scanlines: 'Scanlines (Monitor-Linien)',
+  stars: 'Sternenhimmel',
+  'wood-grain': 'Holzmaserung',
+  blueprint: 'Technisches Blaupausen-Raster',
+  checker: 'Schachbrett-Muster',
+};
+
+const FONT_PRESET_LABELS: Record<AiCustomTheme['fontFamily'], string> = {
+  sans: 'Moderne Sans-Serif',
+  pixel: 'Pixel- / Block-Schrift',
+  mono: 'Monospace / Code-Schrift',
+  serif: 'Klassische Serifenschrift',
+  rounded: 'Freundliche abgerundete Schrift',
+  display: 'Ausdrucksstarke Display-Schrift',
+  comic: 'Verspielte Comic-Schrift',
+  handwriting: 'Handschriftlicher Charakter',
+};
+
+const BUTTON_STYLE_LABELS: Record<AiCustomTheme['buttonStyle'], string> = {
+  default: 'Standard-Button',
+  minecraft: 'Eckiger Block-Button mit 3D-Kante',
+  'retro-bevel': 'Abgeschrägter Retro-Button',
+  pill: 'Runder Pill-Button',
+  outline: 'Schlichter Rahmen-Button',
+  comic: 'Comic-Button mit kräftigem Schatten',
+  neon: 'Leuchtender Neon-Button',
+  glass: 'Halbtransparenter Glas-Button',
+};
+
+const NAV_STYLE_LABELS: Record<AiCustomTheme['navStyle'], string> = {
+  default: 'Standard-Navigationsleiste',
+  'minecraft-hotbar': 'Block-Hotbar-Navigation mit Slot-Optik',
+  'retro-bar': 'Klassische Retro-Menüleiste',
+  minimal: 'Minimalistische Navigation',
+  floating: 'Schwebende Navigationsleiste',
+  'terminal-bar': 'Terminal-Statusleiste',
+};
+
+const EXTRA_EFFECT_LABELS: Record<AiCustomTheme['extraEffect'], string> = {
+  none: 'Keiner',
+  scanlines: 'Feine CRT-Scanlines',
+  vignette: 'Sanfte Rand-Vignette',
+  'floating-pixels': 'Schwebende Pixel-Partikel',
+  'crt-glow': 'Röhrenmonitor-Leuchten',
+  sparkle: 'Dezentes Funkeln',
+  'paper-grain': 'Feine Papier-Körnung',
+};
+
+const IMAGE_PLACEMENT_LABELS: Record<AiWebImage['placement'], string> = {
+  background: 'Hintergrund',
+  hero: 'Startbereich (Hero)',
+  banner: 'Banner',
+  card: 'Karte / Inhalt',
+  floating: 'Frei platziertes Akzent-Bild',
+};
+
+const IMAGE_FRAME_LABELS: Record<AiWebImage['frame'], string> = {
+  none: 'ohne Rahmen',
+  thin: 'dünner Rahmen',
+  thick: 'kräftiger Rahmen',
+  pixel: 'eckiger Pixel-Rahmen',
+  neon: 'leuchtender Neon-Rahmen',
+  glass: 'Glas-Rahmen',
+  double: 'Doppelrahmen',
+  polaroid: 'Polaroid-Rahmen',
+  dashed: 'gestrichelter Rahmen',
+  wooden: 'Holz-Rahmen',
+};
+
+function describeAiLayoutSection(section: AiLayoutSection): string {
+  switch (section.type) {
+    case 'hero':
+      return `Startbereich (Hero) „${section.title}“ – ${section.subtitle} (Button: „${section.primaryBtn}“${section.secondaryBtn ? `, zweiter Button: „${section.secondaryBtn}“` : ''}${section.badge ? `, Hinweis: „${section.badge}“` : ''}).`;
+    case 'cards':
+      return `Karten-Raster${section.heading ? ` „${section.heading}“` : ''} (${section.columns} Spalten, ${section.items.length} Karten: ${section.items.map((i) => i.title).join(', ')}).`;
+    case 'inventory':
+      return `Inventar- / Slot-Raster${section.heading ? ` „${section.heading}“` : ''} (${section.slots.length} Slots: ${section.slots.map((s) => s.label).join(', ')}).`;
+    case 'gallery':
+      return `Bildergalerie${section.heading ? ` „${section.heading}“` : ''} (${section.columns} Spalten, ${section.items.length} Bilder: ${section.items.map((i) => i.caption).join(', ')}).`;
+    case 'banner':
+      return `Highlight-Banner „${section.title}“ – ${section.text}.`;
+    case 'stats':
+      return `Kennzahlen-Leiste (${section.items.map((i) => `${i.value} ${i.label}`).join(' · ')}).`;
+    case 'steps':
+      return `Schritt-für-Schritt-Bereich${section.heading ? ` „${section.heading}“` : ''} (${section.items.map((i) => `${i.step} ${i.title}`).join(', ')}).`;
+    case 'text-window':
+      return `Textfenster „${section.title}“ – ${section.body}${section.bullets && section.bullets.length > 0 ? ` (Punkte: ${section.bullets.join('; ')})` : ''}.`;
+    case 'ticker':
+      return `Laufband mit Hinweisen (${section.items.join(' · ')}).`;
+    case 'form':
+      return `Formular „${section.title}“ – ${section.subtitle} (Button: „${section.submitLabel}“).`;
+  }
+}
+
+function describeAiThemeSpecs(theme: AiCustomTheme): string[] {
+  const details: string[] = [
+    `Farben: Hintergrund ${theme.bg}, Flächen ${theme.surface} (Rahmen ${theme.surfaceBorder}, ${theme.surfaceBorderWidth}px ${theme.surfaceBorderStyle}), Schrift ${theme.text}, Sekundärtext ${theme.muted}, Akzente ${theme.accent} & ${theme.accent2}.`,
+    `Fenster & Stil: ${WINDOW_CHROME_LABELS[theme.windowChrome]} · Hintergrundmuster: ${BG_PATTERN_LABELS[theme.bgPattern]} · Schriftart: ${FONT_PRESET_LABELS[theme.fontFamily]}.`,
+    `Buttons & Navigation: ${BUTTON_STYLE_LABELS[theme.buttonStyle]} (Radius ${theme.buttonRadius}px) · ${NAV_STYLE_LABELS[theme.navStyle]} · Karten-Radius ${theme.cardRadius}px · Schatten: ${theme.cardShadow}.`,
+  ];
+  if (theme.pixelated) {
+    details.push('Pixel-Darstellung: Aktiv (scharfe Kanten ohne weiche Glättung).');
+  }
+  if (theme.extraEffect !== 'none') {
+    details.push(`Zusätzlicher Effekt: ${EXTRA_EFFECT_LABELS[theme.extraEffect]}.`);
+  }
+  return details;
+}
+
+function describeAiCustomBlockEffect(block: AiCustomBlock): string[] {
+  const parts: string[] = [];
+  if (!block.cssEffect) return parts;
+  const e = block.cssEffect;
+  if (e.windowChrome) parts.push(`Fenster: ${WINDOW_CHROME_LABELS[e.windowChrome]}`);
+  if (e.bgPattern) parts.push(`Muster: ${BG_PATTERN_LABELS[e.bgPattern]}`);
+  if (e.fontFamily) parts.push(`Schrift: ${FONT_PRESET_LABELS[e.fontFamily]}`);
+  if (e.buttonStyle) parts.push(`Buttons: ${BUTTON_STYLE_LABELS[e.buttonStyle]}`);
+  if (e.extraEffect && e.extraEffect !== 'none') parts.push(`Effekt: ${EXTRA_EFFECT_LABELS[e.extraEffect]}`);
+  if (e.pixelated) parts.push('scharfe Pixel-Kanten');
+  if (e.accent) parts.push(`Akzent ${e.accent}`);
+  if (e.surfaceBorder) parts.push(`Rahmen ${e.surfaceBorder}`);
+  return parts;
+}
+
+function describeAiWebImageSpecs(img: AiWebImage): string[] {
+  const specs: string[] = [
+    `Platzierung: ${IMAGE_PLACEMENT_LABELS[img.placement]}`,
+    `Rahmen: ${IMAGE_FRAME_LABELS[img.frame]} (${img.borderColor}, Eckenradius ${img.borderRadius}px)`,
+    `Deckkraft: ${Math.round(img.opacity * 100)} %`,
+    `Breite: ${img.widthPercent} %`,
+  ];
+  if (img.pixelated) specs.push('Pixel-Optik aktiv');
+  if (img.blur > 0) specs.push(`Weichzeichner ${img.blur}px`);
+  if (img.grayscale > 0) specs.push(`Graustufen ${img.grayscale} %`);
+  if (img.rotation !== 0) specs.push(`Drehung ${img.rotation}°`);
+  if (img.shadow !== 'none') specs.push(`Schatten: ${img.shadow}`);
+  if (img.overlayTint) specs.push(`Farb-Tönung: ${img.overlayTint}`);
+  return specs;
+}
+
+function resolveAiCreationsForPrompt(input: AiDesignPromptInput): {
+  topic: string;
+  activeTheme: AiCustomTheme | null;
+  activeLayout: AiCustomLayout | null;
+  activeCanvas: AiFreeCanvas | null;
+  enabledCustomBlocks: AiCustomBlock[];
+  webImages: AiWebImage[];
+} {
+  const creations = input.aiCreations;
+  const activeTheme = creations?.themeEnabled && creations.customTheme ? creations.customTheme : null;
+  const activeCanvas =
+    input.useFreeCanvas && creations && creations.freeCanvases.length > 0
+      ? creations.freeCanvases.find((c) => c.id === creations.activeCanvasId) ?? creations.freeCanvases[0]
+      : null;
+  const activeLayout =
+    !activeCanvas && input.useCustomLayout && creations && creations.customLayouts.length > 0
+      ? creations.customLayouts.find((l) => l.id === creations.activeLayoutId) ?? creations.customLayouts[0]
+      : null;
+  const enabledCustomBlocks = creations ? creations.customBlocks.filter((b) => b.enabled) : [];
+  const webImages = creations ? creations.webImages : [];
+
+  const topic =
+    input.topicOverride?.trim() ||
+    creations?.topic?.trim() ||
+    activeCanvas?.title ||
+    activeLayout?.tabLabel ||
+    activeTheme?.name ||
+    '';
+
+  return { topic, activeTheme, activeLayout, activeCanvas, enabledCustomBlocks, webImages };
 }
 
 /**
@@ -898,6 +1118,14 @@ export function buildAiDesignPrompt(input: AiDesignPromptInput): string {
     : undefined;
   const focusPalette = computeEffectPalette(input.colorFocus);
   const isDark = input.appearance === 'dark';
+  const aiResolved = resolveAiCreationsForPrompt(input);
+  const hasAiExtensions = Boolean(
+    aiResolved.activeTheme ||
+      aiResolved.activeLayout ||
+      aiResolved.activeCanvas ||
+      aiResolved.enabledCustomBlocks.length > 0 ||
+      aiResolved.webImages.length > 0,
+  );
 
   const lines: string[] = [
     'Bitte gestalte bzw. aktualisiere meine Webseite nach der folgenden, vollständig beschriebenen Design-Vorgabe.',
@@ -905,6 +1133,9 @@ export function buildAiDesignPrompt(input: AiDesignPromptInput): string {
       (input.includePreviewImage ? ' und im beigefügten Beispielbild („design-beispiel-vorschau.png“).' : '.'),
     '',
     '1. Rahmenbedingungen & Darstellung',
+    ...(aiResolved.topic
+      ? [`- Thema / Projekt-Ausrichtung: ${aiResolved.topic} (alle Texte, Symbole, Stilelemente und die Gesamtatmosphäre konsequent darauf abstimmen).`]
+      : []),
     input.mode === 'simple'
       ? '- Detailgrad: Einfach (klare, reduzierte Umsetzung mit Fokus auf die unten genannten Kern-Merkmale – ruhig, aufgeräumt und nicht überladen).'
       : input.mode === 'medium'
@@ -917,7 +1148,15 @@ export function buildAiDesignPrompt(input: AiDesignPromptInput): string {
     }`,
   ];
 
-  if (templateLabel) {
+  if (aiResolved.activeCanvas) {
+    lines.push(
+      `- Aktive Seitenstruktur: Komplett frei gestalteter Entwurf „${aiResolved.activeCanvas.tabLabel}“ (siehe Abschnitt 4 für Details).`,
+    );
+  } else if (aiResolved.activeLayout) {
+    lines.push(
+      `- Aktive Seitenstruktur: Eigener Seitenaufbau „${aiResolved.activeLayout.tabLabel}“ (siehe Abschnitt 4 für alle Bereiche).`,
+    );
+  } else if (templateLabel) {
     lines.push(`- Orientierung für Seitenaufbau / Charakter: ${templateLabel} (nur als Stimmungs-Orientierung – meine eigenen Seiteninhalte bleiben erhalten).`);
   }
 
@@ -1002,6 +1241,85 @@ export function buildAiDesignPrompt(input: AiDesignPromptInput): string {
     }
   }
 
+  if (hasAiExtensions) {
+    lines.push('');
+    lines.push('4. Zusätzliche eigene Gestaltung, Aufbau & Sonder-Bausteine');
+
+    if (aiResolved.activeTheme) {
+      lines.push(`▸ Eigener Gesamt-Look: „${aiResolved.activeTheme.name}“`);
+      lines.push(`  – Erklärung: ${aiResolved.activeTheme.summary}`);
+      for (const spec of describeAiThemeSpecs(aiResolved.activeTheme)) {
+        lines.push(`  – ${spec}`);
+      }
+    }
+
+    if (aiResolved.activeLayout) {
+      const layout = aiResolved.activeLayout;
+      lines.push(`▸ Eigener Seitenaufbau: „${layout.tabLabel}“ (Marke/Titel: „${layout.brand}“)`);
+      if (layout.summary) {
+        lines.push(`  – Erklärung: ${layout.summary}`);
+      }
+      lines.push(`  – Navigation: ${layout.navLinks.join(' | ')} · Haupt-Button: „${layout.navCta}“`);
+      layout.sections.forEach((section, idx) => {
+        lines.push(`  ${idx + 1}. ${describeAiLayoutSection(section)}`);
+      });
+    }
+
+    if (aiResolved.activeCanvas) {
+      const canvas = aiResolved.activeCanvas;
+      lines.push(`▸ Frei gestalteter Seitenentwurf: „${canvas.title}“ (Tab: „${canvas.tabLabel}“)`);
+      lines.push(`  – Erklärung: ${canvas.summary}`);
+      if (canvas.features.length > 0) {
+        lines.push(`  – Merkmale: ${canvas.features.join(', ')}`);
+      }
+      if (canvas.googleFonts && canvas.googleFonts.length > 0) {
+        lines.push(`  – Schriften: ${canvas.googleFonts.join(', ')}`);
+      }
+      if (input.includeFreeCanvasCode) {
+        lines.push('  – HTML-Struktur:');
+        lines.push('```html');
+        lines.push(canvas.html);
+        lines.push('```');
+        if (canvas.css) {
+          lines.push('  – CSS-Gestaltung:');
+          lines.push('```css');
+          lines.push(canvas.css);
+          lines.push('```');
+        }
+        if (canvas.js) {
+          lines.push('  – Interaktives JavaScript:');
+          lines.push('```js');
+          lines.push(canvas.js);
+          lines.push('```');
+        }
+      }
+    }
+
+    if (aiResolved.enabledCustomBlocks.length > 0) {
+      lines.push(`▸ Eigene Zusatz-Bausteine (${aiResolved.enabledCustomBlocks.length} aktiv):`);
+      for (const block of aiResolved.enabledCustomBlocks) {
+        lines.push(`  • ${block.name} (${block.category})`);
+        lines.push(`    – Erklärung: ${block.description}`);
+        if (block.replaces) {
+          lines.push(`    – Ersetzt / ergänzt: ${block.replaces}`);
+        }
+        const effectSpecs = describeAiCustomBlockEffect(block);
+        if (effectSpecs.length > 0) {
+          lines.push(`    – Visuelle Umsetzung: ${effectSpecs.join(' · ')}`);
+        }
+      }
+    }
+
+    if (aiResolved.webImages.length > 0) {
+      lines.push(`▸ Eingefügte Bilder & Stil-Einstellungen (${aiResolved.webImages.length}):`);
+      for (const img of aiResolved.webImages) {
+        lines.push(`  • ${img.alt || img.query} (Suchmotiv: „${img.query}“)`);
+        lines.push(`    – Gestaltung: ${describeAiWebImageSpecs(img).join(' · ')}`);
+        lines.push(`    – Bild-Quelle: ${img.url}`);
+      }
+    }
+  }
+
   const refImages = input.referenceImages ?? [];
   const attachedFiles: string[] = [];
   if (input.includePreviewImage) {
@@ -1020,8 +1338,11 @@ export function buildAiDesignPrompt(input: AiDesignPromptInput): string {
     );
   }
 
+  const imagesSectionNo = hasAiExtensions ? 5 : 4;
+  const protectionSectionNo = hasAiExtensions ? 6 : 5;
+
   lines.push('');
-  lines.push('4. Beigefügte Beispielbilder & visuelle Referenzen');
+  lines.push(`${imagesSectionNo}. Beigefügte Beispielbilder & visuelle Referenzen`);
   if (attachedFiles.length > 0) {
     lines.push('Diese Bilder sind als visuelle Referenz beigefügt (bitte aktiv mit auswerten):');
     for (const entry of attachedFiles) {
@@ -1037,7 +1358,7 @@ export function buildAiDesignPrompt(input: AiDesignPromptInput): string {
   }
 
   lines.push('');
-  lines.push('5. Verbindlicher Schutz bestehender Inhalte & Bilder (Strikt einhalten!)');
+  lines.push(`${protectionSectionNo}. Verbindlicher Schutz bestehender Inhalte & Bilder (Strikt einhalten!)`);
   lines.push(
     '- Behalte ALLE bereits vorhandenen Bilder, Fotos, Logos, Referenz-Assets und bisherigen Stil-Vorgaben der Ziel-Webseite unbedingt bei.',
   );

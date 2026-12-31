@@ -158,6 +158,7 @@ export function buildAiResponseSchema(
       properties: {
         id: { type: 'string' },
         tabLabel: { type: 'string' },
+        summary: { type: 'string', description: 'Klare deutsche Erklärung (1–2 Sätze) zu Zweck, Struktur und Wirkung dieses Aufbaus für den KI-Prompt.' },
         brand: { type: 'string' },
         badge: { type: 'string' },
         navLinks: { type: 'array', items: { type: 'string' } },
@@ -307,6 +308,10 @@ export const AI_RESPONSE_SCHEMA = {
       type: 'string',
       description: 'Kurze, freundliche deutsche Antwort (Mix erklärt + ggf. fehlende Ideen erwähnt).',
     },
+    topic: {
+      type: 'string',
+      description: 'Kurzes Thema bzw. Projekt-Motto auf Deutsch (z. B. "Minecraft-Server", "Cyberpunk-Dashboard", "Bäckerei-Shop"), damit der KI-Prompt das Thema direkt übernehmen kann.',
+    },
     selectedIds: {
       type: 'array',
       items: { type: 'string' },
@@ -442,6 +447,7 @@ export function buildAiPromptParts(input: AiRecommendRequestInput): {
     '5. Falls `missingBlocks` nicht leer ist, erwähne sie kurz in `reply` (auf die Ideen-Liste gesetzt).',
     '6. `appearance` (light|dark, nur Demo-Webseite) konsistent zu Polaritäts-Bausteinen (`col-light` vs. `col-dark`/`col-oled`). Passende `templateId` und optional `colorFocus`.',
     '7. Antworte kurz, freundlich und auf Deutsch.',
+    '8. THEMA & ERKLÄRUNGEN FÜR DEN KI-PROMPT: Gib IMMER ein kurzes, treffendes `topic` an (z. B. "Minecraft-Server", "Retro-OS-Desktop", "Schul-Blog"). Wenn du eigene Looks (`customTheme.summary`), Seitenaufbauten (`customLayout.summary`), freie Seiten (`freeCanvas.summary`) oder Bausteine (`customBlocks[].description`) erzeugst, schreibe dort eine klare, selbsterklärende deutsche Beschreibung (Wirkung, Aufbau, Details), damit sie direkt in den kopierbaren KI-Prompt übernommen werden kann.',
   ];
 
   const freedom = {
@@ -700,9 +706,17 @@ async function requestWithUserKey(
       ? await resolveImageRequestsInBrowser(imageRequests)
       : [];
 
+  const resolvedTopic =
+    sanitized.topic ||
+    customTheme?.name ||
+    freeCanvas?.title ||
+    customLayout?.tabLabel ||
+    undefined;
+
   onProgress?.({ percent: 100, label: 'Fertig!' });
   return {
     ...sanitized,
+    topic: resolvedTopic,
     freeCanvas,
     customTheme,
     customLayout,

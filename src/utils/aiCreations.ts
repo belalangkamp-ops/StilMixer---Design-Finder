@@ -190,11 +190,16 @@ export function sanitizeAiCustomTheme(raw: unknown): AiCustomTheme | null {
   const name = str(o.name, 48);
   if (!name) return null;
 
+  const windowChrome = pickEnum(o.windowChrome, WINDOW_CHROMES, 'default');
+  const bgPattern = pickEnum(o.bgPattern, BG_PATTERNS, 'none');
+  const fontFamily = pickEnum(o.fontFamily, FONT_PRESETS, 'sans');
+  const fallbackThemeSummary = `Eigener Look „${name}“ (Fenster: ${windowChrome}, Muster: ${bgPattern}, Schrift: ${fontFamily}).`;
+
   return {
     name,
-    summary: str(o.summary, 180, 'Individueller KI-Look'),
+    summary: str(o.summary, 280, fallbackThemeSummary),
     bg: sanitizeCssColor(o.bg, '#1e293b'),
-    bgPattern: pickEnum(o.bgPattern, BG_PATTERNS, 'none'),
+    bgPattern,
     bgPatternColor: sanitizeCssColor(o.bgPatternColor, 'rgba(255,255,255,0.12)'),
     bgSize: clampNum(o.bgSize, 12, 160, 40),
     surface: sanitizeCssColor(o.surface, '#334155'),
@@ -202,7 +207,7 @@ export function sanitizeAiCustomTheme(raw: unknown): AiCustomTheme | null {
     surfaceBorder: sanitizeCssColor(o.surfaceBorder, '#94a3b8'),
     surfaceBorderWidth: clampNum(o.surfaceBorderWidth, 0, 8, 2),
     surfaceBorderStyle: pickEnum(o.surfaceBorderStyle, BORDER_STYLES, 'solid'),
-    windowChrome: pickEnum(o.windowChrome, WINDOW_CHROMES, 'default'),
+    windowChrome,
     cardShadow: pickEnum(o.cardShadow, CARD_SHADOWS, 'soft'),
     cardRadius: clampNum(o.cardRadius, 0, 36, 12),
     buttonRadius: clampNum(o.buttonRadius, 0, 999, 8),
@@ -212,7 +217,7 @@ export function sanitizeAiCustomTheme(raw: unknown): AiCustomTheme | null {
     accent: sanitizeCssColor(o.accent, '#22c55e'),
     accent2: sanitizeCssColor(o.accent2, '#38bdf8'),
     accentText: sanitizeCssColor(o.accentText, '#ffffff'),
-    fontFamily: pickEnum(o.fontFamily, FONT_PRESETS, 'sans'),
+    fontFamily,
     headingTransform: pickEnum(o.headingTransform, HEADING_TRANSFORMS, 'none'),
     pixelated: o.pixelated === true,
     letterSpacing: clampNum(o.letterSpacing, -0.04, 0.16, 0),
@@ -249,12 +254,18 @@ export function sanitizeAiCustomBlocks(raw: unknown): AiCustomBlock[] {
       if (typeof e.surfaceBorder === 'string') cssEffect.surfaceBorder = sanitizeCssColor(e.surfaceBorder, '#94a3b8');
     }
 
+    const replaces = str(o.replaces, 80) || undefined;
+    const category = str(o.category, 40, 'Spezial-Baustein');
+    const fallbackBlockDesc = replaces
+      ? `Individueller Baustein „${name}“ (ergänzt bzw. ersetzt ${replaces}).`
+      : `Individueller Baustein „${name}“ im Bereich ${category}.`;
+
     out.push({
       id,
       name,
-      description: str(o.description, 160, 'Von der KI erstellter Baustein'),
-      category: str(o.category, 40, 'KI-Spezial'),
-      replaces: str(o.replaces, 80) || undefined,
+      description: str(o.description, 280, fallbackBlockDesc),
+      category,
+      replaces,
       enabled: o.enabled !== false,
       accentColor: sanitizeCssColor(o.accentColor, '#06b6d4'),
       cssEffect: cssEffect && Object.keys(cssEffect).length > 0 ? cssEffect : undefined,
@@ -449,14 +460,31 @@ export function sanitizeAiCustomLayout(raw: unknown): AiCustomLayout | null {
     ? o.navLinks.filter((l): l is string => typeof l === 'string').slice(0, 5).map((l) => l.trim().slice(0, 22)).filter(Boolean)
     : ['Start', 'Details', 'Kontakt'];
 
+  const brand = str(o.brand, 40, tabLabel);
+  const sectionTypeNames: Record<AiLayoutSection['type'], string> = {
+    hero: 'Startbereich',
+    cards: 'Karten-Raster',
+    inventory: 'Inventar-Raster',
+    gallery: 'Bildergalerie',
+    banner: 'Highlight-Banner',
+    stats: 'Kennzahlen',
+    steps: 'Schritt-für-Schritt',
+    'text-window': 'Textfenster',
+    ticker: 'Laufband',
+    form: 'Formular',
+  };
+  const uniqueSectionLabels = Array.from(new Set(sections.map((s) => sectionTypeNames[s.type])));
+  const fallbackLayoutSummary = `Eigener Seitenaufbau „${tabLabel}“ für „${brand}“ mit ${sections.length} Bereichen (${uniqueSectionLabels.join(', ')}).`;
+
   return {
     id: sanitizeSlugId(o.id || tabLabel, 'ki-aufbau'),
     tabLabel,
-    brand: str(o.brand, 40, tabLabel),
+    summary: str(o.summary, 320, fallbackLayoutSummary),
+    brand,
     badge: str(o.badge, 48) || undefined,
     navLinks: navLinks.length > 0 ? navLinks : ['Start', 'Kontakt'],
     navCta: str(o.navCta, 24, 'Los'),
-    footerNote: str(o.footerNote, 90, 'Erstellt mit StilMixer KI'),
+    footerNote: str(o.footerNote, 90, 'Individuell gestalteter Seitenaufbau'),
     sections,
     createdAt: typeof o.createdAt === 'number' && Number.isFinite(o.createdAt) ? o.createdAt : Date.now(),
   };
@@ -493,7 +521,7 @@ export function sanitizeAiFreeCanvas(raw: unknown): AiFreeCanvas | null {
     id: sanitizeSlugId(o.id || tabLabel, 'ki-canvas'),
     tabLabel,
     title,
-    summary: str(o.summary, 200, 'Frei gestaltete KI-Seite in sicherer Sandbox'),
+    summary: str(o.summary, 320, `Frei gestaltete Seite „${title}“ mit individuellem Layout und Styling.`),
     features:
       features.length > 0
         ? features
@@ -750,7 +778,10 @@ export function loadAiCreations(): AiCreationsState {
         ? parsed.activeCanvasId
         : freeCanvases[0]?.id ?? null;
 
+    const topic = str(parsed.topic, 80) || undefined;
+
     return {
+      topic,
       themeEnabled: parsed.themeEnabled !== false,
       customTheme,
       customLayouts,

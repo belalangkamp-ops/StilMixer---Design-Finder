@@ -145,6 +145,16 @@ export interface SavedMix {
   colorFocus: ColorFocusState;
   templateId: DemoTemplateId;
   appearance?: AppearanceMode;
+  /** Mitgespeicherter KI-Chat-Verlauf, um später direkt weiterzuarbeiten */
+  chatMessages?: AssistantMessage[];
+  /** Verknüpfte Chat-Session-ID im lokalen KI-Chat-Verlauf */
+  chatSessionId?: string;
+  /** Aktuelles Thema / Projekt-Ausrichtung */
+  topic?: string;
+  /** Optionale KI-Kreationen zum gespeicherten Favoriten */
+  aiCreations?: AiCreationsState;
+  useCustomLayout?: boolean;
+  useFreeCanvas?: boolean;
   createdAt: number;
 }
 
@@ -554,6 +564,8 @@ export interface AiCustomLayout {
   id: string;
   /** Kurze Überschrift für den Tab bei den Aufbauarten, z. B. "Minecraft-Welt" */
   tabLabel: string;
+  /** Automatische Erklärung auf Deutsch für den KI-Prompt (Aufbau & Wirkung) */
+  summary?: string;
   brand: string;
   badge?: string;
   navLinks: string[];
@@ -585,6 +597,8 @@ export interface AiFreeCanvas {
 }
 
 export interface AiCreationsState {
+  /** Aktuelles Thema / Projekt-Motto aus dem KI-Assistenten (z. B. "Minecraft-Server") für den KI-Prompt */
+  topic?: string;
   /** Ob der eigene KI-Look (Theme) aktuell auf der Demo-Webseite aktiv ist */
   themeEnabled: boolean;
   customTheme: AiCustomTheme | null;
@@ -599,6 +613,8 @@ export interface AiCreationsState {
 
 export interface AiMixSuggestion {
   reply: string;
+  /** Erkanntes kurzes Thema / Projekt-Motto (z. B. "Minecraft-Server") für den KI-Prompt */
+  topic?: string;
   selectedIds: string[];
   droppedInvalidIds: string[];
   templateId?: DemoTemplateId;
@@ -639,4 +655,16 @@ export interface AssistantMessage {
   refinedWithPreview?: boolean;
   createdAt: number;
 }
+
+export interface AiChatSession {
+  id: string;
+  title: string;
+  topic?: string;
+  messages: AssistantMessage[];
+  isFavorite: boolean;
+  favoriteMixId?: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
 

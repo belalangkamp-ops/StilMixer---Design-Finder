@@ -1,7 +1,15 @@
 import React, { useEffect, useState } from 'react';
-import { Columns2, Heart, Trash2, Upload, X } from 'lucide-react';
+import { Columns2, Heart, MessageSquare, Trash2, Upload, X } from 'lucide-react';
 import { STYLE_BLOCKS_BY_ID } from '../data/blocks';
-import { AppearanceMode, ColorFocusState, DemoTemplateId, SavedMix } from '../types/style';
+import {
+  AiCreationsState,
+  AppearanceMode,
+  AssistantMessage,
+  ColorFocusState,
+  DemoTemplateId,
+  SavedMix,
+} from '../types/style';
+import { buildLocalMixNameSuggestion } from '../utils/chatHistory';
 import { DemoPreview } from './DemoPreview';
 
 interface FavoritesModalProps {
@@ -12,8 +20,13 @@ interface FavoritesModalProps {
   currentColorFocus: ColorFocusState;
   currentTemplateId: DemoTemplateId;
   currentAppearance: AppearanceMode;
+  currentChatMessages?: AssistantMessage[];
+  currentAiCreations?: AiCreationsState;
+  currentUseCustomLayout?: boolean;
+  currentUseFreeCanvas?: boolean;
   onSaveFavorite: (name: string) => void;
   onLoadFavorite: (mix: SavedMix) => void;
+  onContinueChat?: (mix: SavedMix) => void;
   onDeleteFavorite: (id: string) => void;
   allowCompare?: boolean;
 }
@@ -30,8 +43,13 @@ export const FavoritesModal: React.FC<FavoritesModalProps> = ({
   currentColorFocus,
   currentTemplateId,
   currentAppearance,
+  currentChatMessages = [],
+  currentAiCreations,
+  currentUseCustomLayout = false,
+  currentUseFreeCanvas = false,
   onSaveFavorite,
   onLoadFavorite,
+  onContinueChat,
   onDeleteFavorite,
   allowCompare = true,
 }) => {
@@ -39,6 +57,27 @@ export const FavoritesModal: React.FC<FavoritesModalProps> = ({
   const [errorText, setErrorText] = useState('');
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [showCompare, setShowCompare] = useState(false);
+  const [nameSourceNote, setNameSourceNote] = useState('');
+
+  useEffect(() => {
+    if (!open) return;
+    setErrorText('');
+    const localSuggestion = buildLocalMixNameSuggestion({
+      activeIds: currentActiveIds,
+      colorFocus: currentColorFocus,
+      templateId: currentTemplateId,
+      appearance: currentAppearance,
+      messages: currentChatMessages,
+      aiCreations: currentAiCreations,
+    });
+    setNameInput(localSuggestion);
+    setNameSourceNote(
+      currentAiCreations?.topic || currentChatMessages.length > 0
+        ? 'Name aus dem KI-Gespräch vorgeschlagen'
+        : 'Automatischer Namensvorschlag',
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -53,14 +92,22 @@ export const FavoritesModal: React.FC<FavoritesModalProps> = ({
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
-    const trimmed = nameInput.trim();
-    if (!trimmed) {
+    const fallbackName = buildLocalMixNameSuggestion({
+      activeIds: currentActiveIds,
+      colorFocus: currentColorFocus,
+      templateId: currentTemplateId,
+      appearance: currentAppearance,
+      messages: currentChatMessages,
+      aiCreations: currentAiCreations,
+    });
+    const finalName = nameInput.trim() || fallbackName;
+    if (!finalName) {
       setErrorText('Bitte gib deinem Mix einen kurzen Namen.');
       return;
     }
     setErrorText('');
-    onSaveFavorite(trimmed);
-    setNameInput('');
+    onSaveFavorite(finalName);
+    setNameInput(finalName);
   };
 
   const toggleCompare = (id: string) => {
@@ -127,12 +174,13 @@ export const FavoritesModal: React.FC<FavoritesModalProps> = ({
         {!showCompare && (
           <form onSubmit={handleSave} className="px-5 py-3.5 border-b border-slate-200/80 dark:border-white/10 bg-slate-50/75 dark:bg-slate-950/45">
             <div className="flex flex-col sm:flex-row gap-2.5 sm:items-center">
-              <div className="flex-1">
+              <div className="flex-1 flex items-center gap-1.5">
                 <label htmlFor="favorite-name-input" className="sr-only">
                   Name für den aktuellen Mix
                 </label>
                 <input
                   id="favorite-name-input"
+                  data-testid="favorite-name-input"
                   type="text"
                   value={nameInput}
                   onChange={(e) => {
@@ -145,6 +193,7 @@ export const FavoritesModal: React.FC<FavoritesModalProps> = ({
               </div>
               <button
                 type="submit"
+                data-testid="save-favorite-submit-btn"
                 className="sm-rgb-btn-primary inline-flex items-center justify-center gap-1.5 h-9 px-4 text-xs font-semibold rounded-xl cursor-pointer whitespace-nowrap"
               >
                 <Heart className="w-3.5 h-3.5" aria-hidden="true" />
@@ -152,12 +201,29 @@ export const FavoritesModal: React.FC<FavoritesModalProps> = ({
               </button>
             </div>
             {errorText && <p className="text-xs text-rose-600 dark:text-rose-400 mt-1.5 font-medium">{errorText}</p>}
-            <p className="text-[11px] text-slate-600 dark:text-[#94a3b8] mt-1.5">
-              Darstellung: {currentAppearance === 'dark' ? 'Dunkel' : 'Hell'}
-              {currentColorFocus.enabled
-                ? ` · Grundfarbe: ${currentColorFocus.name} (${currentColorFocus.strength} % Fokus)`
-                : ''}
+            <p className="text-[11px] text-slate-600 dark:text-[#94a3b8] mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <span>
+                Darstellung: {currentAppearance === 'dark' ? 'Dunkel' : 'Hell'}
+                {currentColorFocus.enabled
+                  ? ` · Grundfarbe: ${currentColorFocus.name} (${currentColorFocus.strength} % Fokus)`
+                  : ''}
+              </span>
+              {currentChatMessages.length > 0 && (
+                <span className="text-violet-700 dark:text-violet-300 font-medium">
+                  · KI-Chat ({currentChatMessages.length}) wird mitgespeichert
+                </span>
+              )}
+              {nameSourceNote && (
+                <span className="text-slate-500 dark:text-slate-400">· {nameSourceNote}</span>
+              )}
             </p>
+            {(currentUseFreeCanvas || currentUseCustomLayout) && (
+              <p className="text-[10.5px] text-fuchsia-700 dark:text-fuchsia-300 mt-0.5">
+                {currentUseFreeCanvas
+                  ? 'Aktive freie KI-Leinwand wird ebenfalls im Favoriten gesichert.'
+                  : 'Aktiver KI-Aufbau wird ebenfalls im Favoriten gesichert.'}
+              </p>
+            )}
           </form>
         )}
 
@@ -255,13 +321,24 @@ export const FavoritesModal: React.FC<FavoritesModalProps> = ({
                         colorFocus={mix.colorFocus}
                         templateId={mix.templateId}
                         appearance={mix.appearance ?? 'light'}
+                        aiCreations={mix.aiCreations}
+                        useCustomLayout={mix.useCustomLayout}
+                        useFreeCanvas={mix.useFreeCanvas}
                         compact
                       />
                     </div>
                     <div className="p-3.5 flex flex-col gap-2">
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <h3 className="font-semibold text-sm text-[#0f172a] dark:text-[#f8fafc] truncate">{mix.name}</h3>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <h3 className="font-semibold text-sm text-[#0f172a] dark:text-[#f8fafc] truncate">{mix.name}</h3>
+                            {mix.chatMessages && mix.chatMessages.length > 0 && (
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-violet-500/15 border border-violet-500/30 text-[10px] font-semibold text-violet-700 dark:text-violet-300 shrink-0">
+                                <MessageSquare className="w-2.5 h-2.5" aria-hidden="true" />
+                                {mix.chatMessages.length}
+                              </span>
+                            )}
+                          </div>
                           <p className="text-[11px] text-slate-600 dark:text-[#94a3b8] mt-0.5">
                             {mix.appearance === 'dark' ? 'Dunkel' : 'Hell'} · {mix.activeIds.length} Bausteine ·{' '}
                             {mix.colorFocus.enabled
@@ -278,18 +355,32 @@ export const FavoritesModal: React.FC<FavoritesModalProps> = ({
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       </div>
-                      <div className="flex items-center gap-2 pt-1">
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
                         <button
                           type="button"
                           onClick={() => {
                             onLoadFavorite(mix);
                             onClose();
                           }}
-                          className="sm-rgb-btn-primary flex-1 inline-flex items-center justify-center gap-1.5 py-1.5 px-3 text-xs font-semibold rounded-xl cursor-pointer"
+                          className="sm-rgb-btn-primary flex-1 inline-flex items-center justify-center gap-1.5 py-1.5 px-3 text-xs font-semibold rounded-xl cursor-pointer whitespace-nowrap"
                         >
                           <Upload className="w-3.5 h-3.5" aria-hidden="true" />
                           Laden
                         </button>
+                        {mix.chatMessages && mix.chatMessages.length > 0 && onContinueChat && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onContinueChat(mix);
+                              onClose();
+                            }}
+                            data-testid="favorite-continue-chat-btn"
+                            className="inline-flex items-center gap-1 py-1.5 px-3 text-xs font-semibold rounded-xl border border-violet-500/35 bg-violet-500/10 hover:bg-violet-500/20 text-violet-700 dark:text-violet-300 cursor-pointer whitespace-nowrap"
+                          >
+                            <MessageSquare className="w-3.5 h-3.5" aria-hidden="true" />
+                            Chat fortsetzen
+                          </button>
+                        )}
                         {allowCompare && favorites.length >= 2 && (
                           <button
                             type="button"

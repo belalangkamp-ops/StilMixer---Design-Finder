@@ -58,6 +58,10 @@ function buildResponseSchema(freedom: {
       type: 'string',
       description: 'Kurze, freundliche deutsche Antwort.',
     },
+    topic: {
+      type: 'string',
+      description: 'Kurzes Thema bzw. Projekt-Motto auf Deutsch (z. B. "Minecraft-Server", "Cyberpunk-Dashboard", "Bäckerei-Shop"), damit der KI-Prompt es direkt übernehmen kann.',
+    },
     selectedIds: {
       type: 'array',
       items: { type: 'string' },
@@ -176,6 +180,7 @@ function buildResponseSchema(freedom: {
       properties: {
         id: { type: 'string' },
         tabLabel: { type: 'string', description: 'Kurze Überschrift (max 24 Zeichen), z. B. Minecraft-Welt' },
+        summary: { type: 'string', description: 'Klare Erklärung auf Deutsch (1–2 Sätze), wie der Aufbau aufgebaut ist und wirkt — wird automatisch in den KI-Prompt übernommen.' },
         brand: { type: 'string' },
         badge: { type: 'string' },
         navLinks: { type: 'array', items: { type: 'string' } },
@@ -745,6 +750,7 @@ async function startServer() {
         '4. Echte Lücken (fehlende Sticker, Effekte, Hintergründe, Stile, Schriften) separat in `missingBlocks` eintragen (name, category=categoryId, subgroup=subgroupId, description, reason). Sonst `[]`.',
         '5. `appearance` (light|dark, nur Demo-Webseite) konsistent zu Polaritäts-Bausteinen. Passende `templateId` und optional `colorFocus`.',
         '6. Antworte kurz, freundlich und auf Deutsch.',
+        '7. THEMA & ERKLÄRUNGEN FÜR DEN KI-PROMPT: Gib IMMER ein kurzes, treffendes `topic` an (z. B. "Minecraft-Server", "Retro-OS-Desktop", "Café-Portfolio"). Schreibe bei jedem erzeugten `customTheme` (`summary`), `customLayout` (`summary`), `freeCanvas` (`summary`) und `customBlocks[]` (`description`) eine klare, selbsterklärende deutsche Beschreibung (Wirkung, Struktur, wichtige Details), damit sie nahtlos in den kopierbaren KI-Prompt einfließt.',
       ];
 
       if (freedom.allowFullCanvas) {
@@ -889,8 +895,17 @@ async function startServer() {
           ).filter((x) => Boolean(x))
         : [];
 
+      const rawTopic = typeof parsed.topic === 'string' ? parsed.topic.trim().slice(0, 80) : '';
+      const resolvedTopic =
+        rawTopic ||
+        customTheme?.name ||
+        freeCanvas?.title ||
+        customLayout?.tabLabel ||
+        undefined;
+
       return res.json({
         reply: parsed.reply,
+        topic: resolvedTopic,
         selectedIds: validSelectedIds,
         templateId: parsed.templateId,
         appearance: parsed.appearance,

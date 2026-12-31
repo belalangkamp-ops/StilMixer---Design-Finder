@@ -5,13 +5,17 @@ import {
   Check,
   Eye,
   GripVertical,
+  History,
   KeyRound,
   Lightbulb,
   Loader2,
   Mic,
+  Plus,
   Send,
   Settings,
   Sparkles,
+  Star,
+  Trash2,
   Wand2,
   X,
 } from 'lucide-react';
@@ -19,6 +23,7 @@ import { STYLE_BLOCKS, STYLE_BLOCKS_BY_ID } from '../data/blocks';
 import { STYLE_CATEGORIES } from '../data/categories';
 import { DEMO_TEMPLATES } from '../data/templates';
 import {
+  AiChatSession,
   AiFreeCanvas,
   AiFreedomSettings,
   AiMixSuggestion,
@@ -39,6 +44,7 @@ import {
   requestAiRecommendation,
 } from '../utils/aiRecommend';
 import { captureCompactPreviewJpeg } from '../utils/exportImages';
+import { splitChatSessions } from '../utils/chatHistory';
 import {
   formatRecordingDuration,
   pickSupportedAudioMimeType,
@@ -79,6 +85,14 @@ interface AiAssistantModalProps {
   activeFreeCanvas?: AiFreeCanvas | null;
   aiCreationsSummary: string;
   variant?: 'modal' | 'drawer';
+  chatSessions?: AiChatSession[];
+  activeChatId?: string | null;
+  isCurrentChatFavorite?: boolean;
+  onToggleCurrentChatFavorite?: () => void;
+  onNewChat?: () => void;
+  onLoadChatSession?: (sessionId: string) => void;
+  onToggleChatSessionFavorite?: (sessionId: string) => void;
+  onDeleteChatSession?: (sessionId: string) => void;
 }
 
 function getActivePreviewElement(): HTMLElement | null {
@@ -172,8 +186,17 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
   activeFreeCanvas = null,
   aiCreationsSummary,
   variant = 'modal',
+  chatSessions = [],
+  activeChatId = null,
+  isCurrentChatFavorite = false,
+  onToggleCurrentChatFavorite,
+  onNewChat,
+  onLoadChatSession,
+  onToggleChatSessionFavorite,
+  onDeleteChatSession,
 }) => {
   const [input, setInput] = useState('');
+  const [showHistory, setShowHistory] = useState(false);
   const [loading, setLoading] = useState(false);
   const [loadingMode, setLoadingMode] = useState<'send' | 'refine'>('send');
   const [progress, setProgress] = useState<AiProgressUpdate>({
@@ -806,6 +829,41 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
+            {messages.length > 0 && onToggleCurrentChatFavorite && (
+              <button
+                type="button"
+                onClick={onToggleCurrentChatFavorite}
+                aria-pressed={isCurrentChatFavorite}
+                aria-label={isCurrentChatFavorite ? 'Chat aus Favoriten entfernen' : 'Chat als Favorit speichern'}
+                title={isCurrentChatFavorite ? 'Als Favorit gespeichert (Klick zum Entfernen)' : 'Aktuellen KI-Chat als Favorit merken'}
+                data-testid="assistant-favorite-chat-btn"
+                className={`w-8 h-8 rounded-xl border inline-flex items-center justify-center transition-colors cursor-pointer ${
+                  isCurrentChatFavorite
+                    ? 'border-amber-400/70 bg-amber-400/20 text-amber-500 dark:text-amber-300'
+                    : 'border-slate-200/80 dark:border-white/10 bg-white/80 dark:bg-slate-800/75 text-slate-500 dark:text-slate-300 hover:border-amber-400/50 hover:text-amber-500'
+                }`}
+              >
+                <Star className={`w-3.5 h-3.5 ${isCurrentChatFavorite ? 'fill-current' : ''}`} aria-hidden="true" />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setShowHistory((prev) => !prev)}
+              aria-pressed={showHistory}
+              title="Gespeicherte KI-Chats (Favoriten & letzte 10)"
+              data-testid="assistant-history-toggle-btn"
+              className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold rounded-xl border transition-colors whitespace-nowrap cursor-pointer ${
+                showHistory
+                  ? 'border-cyan-500/60 bg-cyan-500/15 text-cyan-700 dark:text-cyan-300'
+                  : 'border-slate-200/80 dark:border-white/10 bg-white/80 dark:bg-slate-800/75 text-slate-700 dark:text-slate-200 hover:border-cyan-500/50'
+              }`}
+            >
+              <History className="w-3.5 h-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">Chats</span>
+              {chatSessions.length > 0 && (
+                <span className="font-mono-ui text-[10px] opacity-80">({chatSessions.length})</span>
+              )}
+            </button>
             <button
               type="button"
               onClick={() => {
@@ -815,7 +873,8 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
               className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-semibold rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300 hover:bg-amber-500/20 transition-colors whitespace-nowrap cursor-pointer"
             >
               <Lightbulb className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Dev-Liste ({openBacklogCount})</span>
+              <span className="hidden sm:inline">Dev-Liste</span>
+              <span>({openBacklogCount})</span>
             </button>
             <button
               type="button"
@@ -856,7 +915,163 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
           </div>
         )}
 
-        {/* Chat-Verlauf */}
+        {/* Chat-Verlauf (inkl. umschaltbarer Liste mit allen Favoriten + letzten 10 KI-Chats) */}
+        {showHistory ? (
+          <div
+            data-testid="assistant-chat-history-panel"
+            className="flex-1 overflow-y-auto px-5 py-4 space-y-4 sm-scroll min-h-[260px]"
+          >
+            <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200/80 dark:border-white/10">
+              <div>
+                <h3 className="text-sm font-bold text-[#0f172a] dark:text-[#f8fafc]">
+                  Gespeicherte KI-Chats
+                </h3>
+                <p className="text-[11px] text-slate-600 dark:text-[#94a3b8]">
+                  Alle Favoriten bleiben dauerhaft erhalten · zusätzlich die letzten 10 Chats lokal gespeichert.
+                </p>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                {onNewChat && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onNewChat();
+                      setShowHistory(false);
+                    }}
+                    data-testid="assistant-new-chat-btn"
+                    className="sm-rgb-btn-primary inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold rounded-xl cursor-pointer whitespace-nowrap"
+                  >
+                    <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                    Neuer Chat
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setShowHistory(false)}
+                  className="px-2.5 py-1.5 text-[11px] font-medium rounded-xl border border-slate-200/80 dark:border-white/15 bg-white/80 dark:bg-slate-800/75 text-slate-700 dark:text-slate-200 cursor-pointer"
+                >
+                  Zurück
+                </button>
+              </div>
+            </div>
+
+            {(() => {
+              const { favoriteChats, recentChats } = splitChatSessions(chatSessions, 10);
+              const renderSessionRow = (session: AiChatSession) => {
+                const isActive = session.id === activeChatId;
+                return (
+                  <div
+                    key={session.id}
+                    data-testid={`chat-history-item-${session.id}`}
+                    className={`p-3 rounded-xl border flex items-center justify-between gap-2 transition-all ${
+                      isActive
+                        ? 'border-cyan-500/60 bg-cyan-500/10'
+                        : 'border-slate-200/80 dark:border-white/10 bg-slate-50/75 dark:bg-slate-950/45 hover:border-cyan-500/40'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onLoadChatSession?.(session.id);
+                        setShowHistory(false);
+                      }}
+                      className="flex-1 min-w-0 text-left cursor-pointer"
+                    >
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-xs font-semibold text-[#0f172a] dark:text-[#f8fafc] truncate">
+                          {session.title}
+                        </span>
+                        {session.topic && session.topic !== session.title && (
+                          <span className="px-1.5 py-0.5 rounded bg-violet-500/12 text-[10px] font-medium text-violet-700 dark:text-violet-300">
+                            {session.topic}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[10.5px] text-slate-500 dark:text-slate-400 mt-0.5">
+                        {session.messages.length} Nachricht{session.messages.length === 1 ? '' : 'en'} ·{' '}
+                        {new Date(session.updatedAt).toLocaleString('de-DE', {
+                          day: '2-digit',
+                          month: '2-digit',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}
+                        {isActive ? ' · aktuell offen' : ''}
+                      </p>
+                    </button>
+
+                    <div className="flex items-center gap-1 shrink-0">
+                      {onToggleChatSessionFavorite && (
+                        <button
+                          type="button"
+                          onClick={() => onToggleChatSessionFavorite(session.id)}
+                          aria-label={session.isFavorite ? 'Aus Favoriten entfernen' : 'Als Favorit markieren'}
+                          title={session.isFavorite ? 'Als Favorit gespeichert' : 'Als Favorit markieren'}
+                          className={`p-1.5 rounded-lg cursor-pointer transition-colors ${
+                            session.isFavorite
+                              ? 'text-amber-500 dark:text-amber-300 bg-amber-400/15'
+                              : 'text-slate-400 hover:text-amber-500 hover:bg-amber-400/10'
+                          }`}
+                        >
+                          <Star className={`w-3.5 h-3.5 ${session.isFavorite ? 'fill-current' : ''}`} aria-hidden="true" />
+                        </button>
+                      )}
+                      {onDeleteChatSession && (
+                        <button
+                          type="button"
+                          onClick={() => onDeleteChatSession(session.id)}
+                          aria-label={`Chat ${session.title} löschen`}
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              };
+
+              if (favoriteChats.length === 0 && recentChats.length === 0) {
+                return (
+                  <p className="text-xs text-slate-500 dark:text-slate-400 text-center py-10">
+                    Noch keine gespeicherten KI-Chats vorhanden. Sobald du etwas schreibst, wird der Verlauf automatisch lokal gesichert.
+                  </p>
+                );
+              }
+
+              return (
+                <div className="space-y-4">
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-amber-600 dark:text-amber-300">
+                      <Star className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
+                      <span>Favoriten-Chats ({favoriteChats.length})</span>
+                    </div>
+                    {favoriteChats.length === 0 ? (
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        Noch keine Chats als Favorit markiert. Tippe auf den Stern bei einem Chat oder speichere eine Webseite als Favorit.
+                      </p>
+                    ) : (
+                      <div className="space-y-1.5">{favoriteChats.map(renderSessionRow)}</div>
+                    )}
+                  </div>
+
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-slate-600 dark:text-slate-300">
+                      <History className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Letzte KI-Chats ({recentChats.length} / 10)</span>
+                    </div>
+                    {recentChats.length === 0 ? (
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        Keine weiteren aktuellen Chats.
+                      </p>
+                    ) : (
+                      <div className="space-y-1.5">{recentChats.map(renderSessionRow)}</div>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
+          </div>
+        ) : (
         <div
           ref={scrollRef}
           className="flex-1 overflow-y-auto px-5 py-4 space-y-4 sm-scroll min-h-[260px]"
@@ -1119,6 +1334,7 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
             </div>
           )}
         </div>
+        )}
 
         {/* Eingabezeile + kompakter Hinweis auf die zentrale Freiheit-Einstellung */}
         <div className="border-t border-slate-200/80 dark:border-white/10 bg-slate-50/75 dark:bg-slate-950/45">

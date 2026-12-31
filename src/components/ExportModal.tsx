@@ -8,10 +8,12 @@ import {
   ImagePlus,
   Loader2,
   ShieldCheck,
+  Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
 import {
+  AiCreationsState,
   AppearanceMode,
   ColorFocusState,
   DemoTemplateId,
@@ -42,6 +44,10 @@ interface ExportModalProps {
   referenceImages: ReferenceImage[];
   onAddReferenceImages: (images: ReferenceImage[]) => void;
   onRemoveReferenceImage: (id: string) => void;
+  aiCreations?: AiCreationsState;
+  useCustomLayout?: boolean;
+  useFreeCanvas?: boolean;
+  onUpdateTopic?: (nextTopic: string) => void;
 }
 
 const PREVIEW_FILENAME = 'design-beispiel-vorschau.png';
@@ -65,6 +71,10 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   referenceImages,
   onAddReferenceImages,
   onRemoveReferenceImage,
+  aiCreations,
+  useCustomLayout = false,
+  useFreeCanvas = false,
+  onUpdateTopic,
 }) => {
   const [activeTab, setActiveTab] = useState<'prompt' | 'classic'>('prompt');
   const [copiedMode, setCopiedMode] = useState<'none' | 'prompt' | 'text' | 'css' | 'all'>('none');
@@ -72,6 +82,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   const [includePreviewImage, setIncludePreviewImage] = useState(true);
   const [includeBriefImage, setIncludeBriefImage] = useState(false);
   const [includeRefImages, setIncludeRefImages] = useState(true);
+  const [includeFreeCanvasCode, setIncludeFreeCanvasCode] = useState(false);
 
   const [previewPngUrl, setPreviewPngUrl] = useState<string | null>(null);
   const [briefPngUrl, setBriefPngUrl] = useState<string | null>(null);
@@ -95,6 +106,31 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
   if (!open) return null;
 
+  const activeTheme = aiCreations?.themeEnabled && aiCreations.customTheme ? aiCreations.customTheme : null;
+  const activeCanvas =
+    useFreeCanvas && aiCreations && aiCreations.freeCanvases.length > 0
+      ? aiCreations.freeCanvases.find((c) => c.id === aiCreations.activeCanvasId) ??
+        aiCreations.freeCanvases[0]
+      : null;
+  const activeLayout =
+    !activeCanvas && useCustomLayout && aiCreations && aiCreations.customLayouts.length > 0
+      ? aiCreations.customLayouts.find((l) => l.id === aiCreations.activeLayoutId) ??
+        aiCreations.customLayouts[0]
+      : null;
+  const enabledCustomBlocks = aiCreations ? aiCreations.customBlocks.filter((b) => b.enabled) : [];
+  const webImagesCount = aiCreations?.webImages.length ?? 0;
+
+  const detectedTopic =
+    aiCreations?.topic?.trim() ||
+    activeCanvas?.title ||
+    activeLayout?.tabLabel ||
+    activeTheme?.name ||
+    '';
+
+  const hasAnyAiExtension = Boolean(
+    activeTheme || activeLayout || activeCanvas || enabledCustomBlocks.length > 0 || webImagesCount > 0,
+  );
+
   const aiPrompt = buildAiDesignPrompt({
     activeIds,
     colorFocus,
@@ -104,9 +140,13 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     includePreviewImage,
     includeBriefImage,
     referenceImages: includeRefImages ? referenceImages : [],
+    aiCreations,
+    useCustomLayout,
+    useFreeCanvas,
+    includeFreeCanvasCode,
   });
 
-  const recipeText = buildRecipeText(activeIds, colorFocus, undefined, appearance);
+  const recipeText = buildRecipeText(activeIds, colorFocus, undefined, appearance, aiCreations);
   const recipeCss = buildRecipeCss(activeIds, colorFocus, undefined, appearance);
   const combined = `${recipeText}\n\n${recipeCss}`;
 
@@ -295,6 +335,92 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                   {statusNotice}
                 </div>
               )}
+
+              {/* Bereich: Zusammenarbeit mit dem KI-Assistenten (Thema & Erweiterungen) */}
+              <section
+                data-testid="export-ai-sync-section"
+                className="p-3.5 rounded-xl border border-violet-500/30 bg-violet-500/6 dark:bg-violet-500/10 space-y-2.5"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <Sparkles className="w-3.5 h-3.5 text-violet-600 dark:text-violet-300 shrink-0" aria-hidden="true" />
+                    <label
+                      htmlFor="export-topic-input"
+                      className="text-xs font-bold text-[#0f172a] dark:text-[#f8fafc]"
+                    >
+                      Thema / Projekt-Ausrichtung
+                    </label>
+                  </div>
+                  {detectedTopic && (
+                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-violet-500/15 text-violet-700 dark:text-violet-200 border border-violet-500/25">
+                      Mit KI-Assistent synchronisiert
+                    </span>
+                  )}
+                </div>
+
+                <input
+                  id="export-topic-input"
+                  type="text"
+                  value={aiCreations?.topic ?? ''}
+                  onChange={(e) => onUpdateTopic?.(e.target.value)}
+                  placeholder={
+                    detectedTopic || 'z. B. Minecraft-Server, Bäckerei-Shop, Cyberpunk-Portfolio …'
+                  }
+                  data-testid="export-topic-input"
+                  className="w-full px-3 py-1.5 text-xs rounded-lg border border-slate-200/90 dark:border-white/15 bg-white/90 dark:bg-slate-900/80 text-[#0f172a] dark:text-[#f8fafc] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-violet-500/40"
+                />
+
+                {hasAnyAiExtension ? (
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center gap-1.5 text-[10.5px]">
+                      <span className="text-slate-600 dark:text-[#94a3b8] font-medium">
+                        Automatisch im Prompt enthalten:
+                      </span>
+                      {activeTheme && (
+                        <span className="px-2 py-0.5 rounded-md bg-white/85 dark:bg-slate-800/80 border border-violet-500/25 text-violet-700 dark:text-violet-200 font-semibold">
+                          Look: {activeTheme.name}
+                        </span>
+                      )}
+                      {activeLayout && (
+                        <span className="px-2 py-0.5 rounded-md bg-white/85 dark:bg-slate-800/80 border border-violet-500/25 text-violet-700 dark:text-violet-200 font-semibold">
+                          Aufbau: {activeLayout.tabLabel}
+                        </span>
+                      )}
+                      {activeCanvas && (
+                        <span className="px-2 py-0.5 rounded-md bg-white/85 dark:bg-slate-800/80 border border-fuchsia-500/30 text-fuchsia-700 dark:text-fuchsia-200 font-semibold">
+                          Freie Leinwand: {activeCanvas.tabLabel}
+                        </span>
+                      )}
+                      {enabledCustomBlocks.length > 0 && (
+                        <span className="px-2 py-0.5 rounded-md bg-white/85 dark:bg-slate-800/80 border border-cyan-500/30 text-cyan-700 dark:text-cyan-200 font-semibold">
+                          {enabledCustomBlocks.length} KI-Baustein{enabledCustomBlocks.length === 1 ? '' : 'e'}
+                        </span>
+                      )}
+                      {webImagesCount > 0 && (
+                        <span className="px-2 py-0.5 rounded-md bg-white/85 dark:bg-slate-800/80 border border-emerald-500/30 text-emerald-700 dark:text-emerald-200 font-semibold">
+                          {webImagesCount} Web-Bild{webImagesCount === 1 ? '' : 'er'}
+                        </span>
+                      )}
+                    </div>
+
+                    {activeCanvas && (
+                      <label className="inline-flex items-center gap-2 text-[11px] text-slate-700 dark:text-slate-300 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={includeFreeCanvasCode}
+                          onChange={(e) => setIncludeFreeCanvasCode(e.target.checked)}
+                          className="rounded accent-violet-500"
+                        />
+                        Quellcode der freien KI-Leinwand (HTML/CSS/JS) in den Prompt anhängen
+                      </label>
+                    )}
+                  </div>
+                ) : (
+                  <p className="text-[11px] text-slate-600 dark:text-[#94a3b8]">
+                    Wenn der KI-Assistent ein Thema, einen eigenen Aufbau oder neue Bausteine erstellt, werden sie samt Erklärung automatisch hier in deinen KI-Prompt übernommen.
+                  </p>
+                )}
+              </section>
 
               {/* Bereich: Beispiel-Fotos lokal als PNG erzeugen */}
               <section className="space-y-3">

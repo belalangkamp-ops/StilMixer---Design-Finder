@@ -197,8 +197,11 @@ export function sanitizeAiMixResponse(
     });
   }
 
+  const topic = cleanString(obj.topic, 80) || undefined;
+
   return {
     reply,
+    topic,
     selectedIds,
     droppedInvalidIds,
     templateId,

@@ -26,6 +26,7 @@ import { getMediumModeBlocks } from './data/mediumMode';
 import { getSimpleModeBlocks } from './data/simpleMode';
 import { DEMO_TEMPLATE_LIST } from './data/templates';
 import {
+  AiChatSession,
   AiCreationsState,
   AiFreeCanvas,
   AiFreedomSettings,
@@ -84,6 +85,15 @@ import { AiAssistantModal } from './components/AiAssistantModal';
 import { MissingBlocksModal } from './components/MissingBlocksModal';
 import { AiPromoVideoModal } from './components/AiPromoVideoModal';
 import { hasSeenPromo, markPromoSeen } from './utils/promoVideo';
+import {
+  deleteChatSession,
+  deriveChatTitle,
+  loadChatHistory,
+  markChatSessionFavorite,
+  saveChatHistory,
+  toggleChatSessionFavorite,
+  upsertChatSession,
+} from './utils/chatHistory';
 
 const STORAGE_KEY = 'stilmixer.favorites.v1';
 const MODE_STORAGE_KEY = 'stilmixer.mode.v1';
@@ -208,6 +218,9 @@ export default function App() {
     return saved.freeCanvases.length > 0 && Boolean(saved.activeCanvasId);
   });
   const [assistantMessages, setAssistantMessages] = useState<AssistantMessage[]>([]);
+  const [chatSessions, setChatSessions] = useState<AiChatSession[]>(() => loadChatHistory());
+  const [activeChatId, setActiveChatId] = useState<string | null>(null);
+  const skipChatSyncRef = useRef<string | null>(null);
   const [favoritesOpen, setFavoritesOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -362,6 +375,43 @@ export default function App() {
   }, [missingBlocks]);
 
   useEffect(() => {
+    saveChatHistory(chatSessions);
+  }, [chatSessions]);
+
+  useEffect(() => {
+    if (assistantMessages.length === 0) return;
+    const lastMsg = assistantMessages[assistantMessages.length - 1];
+    const sig = `${activeChatId ?? 'new'}:${assistantMessages.length}:${lastMsg?.id ?? ''}:${aiCreations.topic ?? ''}`;
+    if (skipChatSyncRef.current === sig) {
+      skipChatSyncRef.current = null;
+      return;
+    }
+
+    const sessionId =
+      activeChatId ?? `chat-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    if (!activeChatId) {
+      const nextSig = `${sessionId}:${assistantMessages.length}:${lastMsg?.id ?? ''}:${aiCreations.topic ?? ''}`;
+      skipChatSyncRef.current = nextSig;
+      setActiveChatId(sessionId);
+    }
+
+    const now = Date.now();
+    setChatSessions((prev) => {
+      const existing = prev.find((s) => s.id === sessionId);
+      return upsertChatSession(prev, {
+        id: sessionId,
+        title: deriveChatTitle(assistantMessages, aiCreations.topic),
+        topic: aiCreations.topic,
+        messages: assistantMessages,
+        isFavorite: existing?.isFavorite ?? false,
+        favoriteMixId: existing?.favoriteMixId,
+        createdAt: existing?.createdAt ?? now,
+        updatedAt: now,
+      });
+    });
+  }, [assistantMessages, activeChatId, aiCreations.topic]);
+
+  useEffect(() => {
     document.documentElement.classList.toggle('dark', shellAppearance === 'dark');
     try {
       window.localStorage.setItem(APPEARANCE_STORAGE_KEY, shellAppearance);
@@ -437,16 +487,69 @@ export default function App() {
   };
 
   const handleSaveFavorite = (name: string) => {
+    const mixId = `mix-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const hasChat = assistantMessages.length > 0;
+    const chatSessionId = hasChat
+      ? activeChatId ?? `chat-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
+      : undefined;
+
+    const hasAiContent = Boolean(
+      effectiveAiCreations.topic ||
+        effectiveAiCreations.freeCanvases.length > 0 ||
+        effectiveAiCreations.customLayouts.length > 0 ||
+        effectiveAiCreations.customBlocks.length > 0 ||
+        effectiveAiCreations.webImages.length > 0 ||
+        effectiveAiCreations.customTheme,
+    );
+
     const nextMix: SavedMix = {
-      id: `mix-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      id: mixId,
       name,
       activeIds: [...activeIds],
       colorFocus: { ...colorFocus },
       templateId,
       appearance: previewAppearance,
       createdAt: Date.now(),
+      chatMessages: hasChat ? [...assistantMessages] : undefined,
+      chatSessionId,
+      topic: aiCreations.topic,
+      aiCreations: hasAiContent
+        ? {
+            ...effectiveAiCreations,
+            customLayouts: [...effectiveAiCreations.customLayouts],
+            freeCanvases: [...effectiveAiCreations.freeCanvases],
+            customBlocks: [...effectiveAiCreations.customBlocks],
+            webImages: [...effectiveAiCreations.webImages],
+          }
+        : undefined,
+      useCustomLayout: hasAiContent ? effectiveUseCustomLayout : undefined,
+      useFreeCanvas: hasAiContent ? effectiveUseFreeCanvas : undefined,
     };
+
     setFavorites((prev) => [nextMix, ...prev]);
+
+    if (hasChat && chatSessionId) {
+      const lastMsg = assistantMessages[assistantMessages.length - 1];
+      skipChatSyncRef.current = `${chatSessionId}:${assistantMessages.length}:${lastMsg?.id ?? ''}:${aiCreations.topic ?? ''}`;
+      if (!activeChatId) {
+        setActiveChatId(chatSessionId);
+      }
+      const now = Date.now();
+      setChatSessions((prev) => {
+        const existing = prev.find((s) => s.id === chatSessionId);
+        const upserted = upsertChatSession(prev, {
+          id: chatSessionId,
+          title: name.trim() || deriveChatTitle(assistantMessages, aiCreations.topic),
+          topic: aiCreations.topic,
+          messages: [...assistantMessages],
+          isFavorite: true,
+          favoriteMixId: mixId,
+          createdAt: existing?.createdAt ?? now,
+          updatedAt: existing?.updatedAt ?? now,
+        });
+        return markChatSessionFavorite(upserted, chatSessionId, mixId);
+      });
+    }
   };
 
   const handleLoadFavorite = (mix: SavedMix) => {
@@ -455,6 +558,119 @@ export default function App() {
     setTemplateId(mix.templateId);
     if (mix.appearance === 'light' || mix.appearance === 'dark') {
       setPreviewAppearance(mix.appearance);
+    }
+
+    const nextTopic = mix.aiCreations?.topic ?? mix.topic;
+    if (mix.aiCreations) {
+      setAiCreations({
+        ...mix.aiCreations,
+        topic: nextTopic,
+        customLayouts: [...(mix.aiCreations.customLayouts ?? [])],
+        freeCanvases: [...(mix.aiCreations.freeCanvases ?? [])],
+        customBlocks: [...(mix.aiCreations.customBlocks ?? [])],
+        webImages: [...(mix.aiCreations.webImages ?? [])],
+      });
+      setUseFreeCanvas(Boolean(mix.useFreeCanvas && mix.aiCreations.freeCanvases?.length));
+      setUseCustomLayout(Boolean(mix.useCustomLayout && mix.aiCreations.customLayouts?.length));
+    } else if (nextTopic) {
+      setAiCreations((prev) => ({
+        ...prev,
+        topic: nextTopic,
+        updatedAt: Date.now(),
+      }));
+    }
+
+    if (mix.chatMessages && mix.chatMessages.length > 0) {
+      const targetSessionId =
+        mix.chatSessionId ?? `chat-fav-${mix.id}`;
+      const lastMsg = mix.chatMessages[mix.chatMessages.length - 1];
+      skipChatSyncRef.current = `${targetSessionId}:${mix.chatMessages.length}:${lastMsg?.id ?? ''}:${nextTopic ?? ''}`;
+      setActiveChatId(targetSessionId);
+      setAssistantMessages([...mix.chatMessages]);
+      setChatSessions((prev) => {
+        if (prev.some((s) => s.id === targetSessionId)) {
+          return markChatSessionFavorite(prev, targetSessionId, mix.id);
+        }
+        return upsertChatSession(prev, {
+          id: targetSessionId,
+          title: mix.name || deriveChatTitle(mix.chatMessages!, nextTopic),
+          topic: nextTopic,
+          messages: [...mix.chatMessages!],
+          isFavorite: true,
+          favoriteMixId: mix.id,
+          createdAt: mix.createdAt,
+          updatedAt: mix.createdAt,
+        });
+      });
+    }
+  };
+
+  const handleContinueFavoriteChat = (mix: SavedMix) => {
+    handleLoadFavorite(mix);
+    setFavoritesOpen(false);
+    setAssistantOpen(true);
+  };
+
+  const handleNewChat = () => {
+    skipChatSyncRef.current = null;
+    setActiveChatId(null);
+    setAssistantMessages([]);
+  };
+
+  const handleLoadChatSession = (sessionId: string) => {
+    const target = chatSessions.find((s) => s.id === sessionId);
+    if (!target) return;
+    const lastMsg = target.messages[target.messages.length - 1];
+    const nextTopic = target.topic ?? aiCreations.topic;
+    skipChatSyncRef.current = `${target.id}:${target.messages.length}:${lastMsg?.id ?? ''}:${nextTopic ?? ''}`;
+    setActiveChatId(target.id);
+    setAssistantMessages([...target.messages]);
+    if (target.topic) {
+      setAiCreations((prev) => ({
+        ...prev,
+        topic: target.topic,
+        updatedAt: Date.now(),
+      }));
+    }
+  };
+
+  const handleToggleChatSessionFavorite = (sessionId: string) => {
+    setChatSessions((prev) => toggleChatSessionFavorite(prev, sessionId));
+  };
+
+  const handleToggleCurrentChatFavorite = () => {
+    if (assistantMessages.length === 0) return;
+    const sessionId =
+      activeChatId ?? `chat-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const lastMsg = assistantMessages[assistantMessages.length - 1];
+    if (!activeChatId) {
+      skipChatSyncRef.current = `${sessionId}:${assistantMessages.length}:${lastMsg?.id ?? ''}:${aiCreations.topic ?? ''}`;
+      setActiveChatId(sessionId);
+    }
+    const now = Date.now();
+    setChatSessions((prev) => {
+      const existing = prev.find((s) => s.id === sessionId);
+      if (existing) {
+        return toggleChatSessionFavorite(prev, sessionId);
+      }
+      return upsertChatSession(prev, {
+        id: sessionId,
+        title: deriveChatTitle(assistantMessages, aiCreations.topic),
+        topic: aiCreations.topic,
+        messages: [...assistantMessages],
+        isFavorite: true,
+        createdAt: now,
+        updatedAt: now,
+      });
+    });
+  };
+
+  const handleDeleteChatSession = (sessionId: string) => {
+    setChatSessions((prev) => deleteChatSession(prev, sessionId));
+    if (activeChatId === sessionId) {
+      skipChatSyncRef.current = null;
+      setActiveChatId(null);
+      setAssistantMessages([]);
     }
   };
 
@@ -559,6 +775,7 @@ export default function App() {
       setColorFocus(suggestion.colorFocus);
     }
     if (
+      suggestion.topic ||
       suggestion.freeCanvas ||
       suggestion.customTheme ||
       suggestion.customLayout ||
@@ -600,7 +817,15 @@ export default function App() {
               ].slice(0, 10)
             : prev.webImages;
 
+        const nextTopic =
+          suggestion.topic?.trim() ||
+          suggestion.customTheme?.name ||
+          suggestion.freeCanvas?.title ||
+          suggestion.customLayout?.tabLabel ||
+          prev.topic;
+
         return {
+          topic: nextTopic,
           themeEnabled: suggestion.customTheme ? true : prev.themeEnabled,
           customTheme: suggestion.customTheme ?? prev.customTheme,
           customLayouts: nextLayouts,
@@ -650,6 +875,7 @@ export default function App() {
       : null;
 
   const aiCreationsSummaryText = [
+    effectiveAiCreations.topic ? `Thema="${effectiveAiCreations.topic}"` : '',
     effectiveAiCreations.freeCanvases[0]
       ? `FreieLeinwand="${effectiveAiCreations.freeCanvases[0].tabLabel}"`
       : '',
@@ -756,6 +982,9 @@ export default function App() {
 
   const openBacklogCount = missingBlocks.filter((i) => i.status === 'open').length;
   const isMissingApiKey = apiKeyChecked && !userApiKey.trim() && !hasServerKey;
+  const isCurrentChatFavorite = Boolean(
+    activeChatId && chatSessions.some((s) => s.id === activeChatId && s.isFavorite),
+  );
 
   const isSimple = mode === 'simple';
   const isShellDark = shellAppearance === 'dark';
@@ -1366,8 +1595,13 @@ export default function App() {
         currentColorFocus={colorFocus}
         currentTemplateId={templateId}
         currentAppearance={previewAppearance}
+        currentChatMessages={assistantMessages}
+        currentAiCreations={effectiveAiCreations}
+        currentUseCustomLayout={effectiveUseCustomLayout}
+        currentUseFreeCanvas={effectiveUseFreeCanvas}
         onSaveFavorite={handleSaveFavorite}
         onLoadFavorite={handleLoadFavorite}
+        onContinueChat={handleContinueFavoriteChat}
         onDeleteFavorite={handleDeleteFavorite}
         allowCompare={!isSimple}
       />
@@ -1384,6 +1618,16 @@ export default function App() {
         referenceImages={referenceImages}
         onAddReferenceImages={handleAddReferenceImages}
         onRemoveReferenceImage={handleRemoveReferenceImage}
+        aiCreations={effectiveAiCreations}
+        useCustomLayout={effectiveUseCustomLayout}
+        useFreeCanvas={effectiveUseFreeCanvas}
+        onUpdateTopic={(nextTopic) =>
+          setAiCreations((prev) => ({
+            ...prev,
+            topic: nextTopic.trim() || undefined,
+            updatedAt: Date.now(),
+          }))
+        }
       />
 
       <SettingsModal
@@ -1527,6 +1771,14 @@ export default function App() {
         activeFreeCanvas={activeFreeCanvasObj}
         aiCreationsSummary={aiCreationsSummaryText}
         variant={previewFullscreen ? 'drawer' : 'modal'}
+        chatSessions={chatSessions}
+        activeChatId={activeChatId}
+        isCurrentChatFavorite={isCurrentChatFavorite}
+        onToggleCurrentChatFavorite={handleToggleCurrentChatFavorite}
+        onNewChat={handleNewChat}
+        onLoadChatSession={handleLoadChatSession}
+        onToggleChatSessionFavorite={handleToggleChatSessionFavorite}
+        onDeleteChatSession={handleDeleteChatSession}
       />
 
       <MissingBlocksModal

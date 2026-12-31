@@ -347,3 +347,38 @@ describe('sanitizeAiFreeCanvas and sandbox srcDoc builder', () => {
     assert.ok(!standalone.includes('Content-Security-Policy'));
   });
 });
+
+describe('automatic prompt explanations for AI creations', () => {
+  it('generates readable German fallback explanations for custom layouts and themes', () => {
+    const layout = sanitizeAiCustomLayout({
+      tabLabel: 'Minecraft-Welt',
+      brand: 'BlockCraft',
+      sections: [
+        { type: 'hero', title: 'Willkommen', subtitle: 'Spiele jetzt', primaryBtn: 'Start' },
+        { type: 'inventory', slots: [{ icon: 'pickaxe', label: 'Werkzeug' }] },
+      ],
+    });
+    assert.ok(layout?.summary);
+    assert.ok(layout.summary.includes('Minecraft-Welt'));
+    assert.ok(layout.summary.includes('Startbereich'));
+    assert.ok(layout.summary.includes('Inventar-Raster'));
+
+    const explicitLayout = sanitizeAiCustomLayout({
+      tabLabel: 'Shop',
+      brand: 'Goldkruste',
+      summary: 'Übersichtlicher Bäckerei-Shop mit Produktkarten.',
+      sections: [{ type: 'banner', title: 'Frisch', text: 'Täglich ab 6 Uhr' }],
+    });
+    assert.equal(explicitLayout?.summary, 'Übersichtlicher Bäckerei-Shop mit Produktkarten.');
+
+    const theme = sanitizeAiCustomTheme({
+      name: 'Block-Optik',
+      windowChrome: 'minecraft',
+      bgPattern: 'pixel-grass',
+      fontFamily: 'pixel',
+    });
+    assert.ok(theme?.summary.includes('minecraft'));
+    assert.ok(theme?.summary.includes('pixel-grass'));
+  });
+});
+
