@@ -1,9 +1,12 @@
 export const PROMO_STORAGE_KEY = 'stilmixer.ai-promo-seen.v1';
 export const PROMO_SKIP_LOCK_MS = 10_000;
 export const PROMO_TOTAL_MS = 34_000;
+export const DEFAULT_PROMO_SOUND_ON = true;
+
+export type PromoSceneId = 'hero' | 'morphs' | 'features' | 'settings' | 'cta';
 
 export interface PromoScene {
-  id: 'hero' | 'morphs' | 'features' | 'settings' | 'cta';
+  id: PromoSceneId;
   label: string;
   startMs: number;
   endMs: number;
@@ -16,6 +19,44 @@ export const PROMO_SCENES: PromoScene[] = [
   { id: 'settings', label: 'Setup', startMs: 18_000, endMs: 26_000 },
   { id: 'cta', label: 'Loslegen', startMs: 26_000, endMs: PROMO_TOTAL_MS },
 ];
+
+export const PROMO_SCENE_NARRATIONS: Record<PromoSceneId, string> = {
+  hero: 'Ein Satz genügt. Deine ganze Webseite entsteht live.',
+  morphs: 'Aus einem Wunsch wird: Pixel, Retro, Sci-Fi — einfach alles.',
+  features:
+    'Volle kreative Freiheit — nicht nur Farben. Komplette eigene Seiten, echte Web-Bilder mit Effekten, eigene Bausteine und ein Zwei-Stufen-Check.',
+  settings:
+    'So klappt es sofort. Öffne die Einstellungen: Gemini API-Key eintragen, KI-Kreativ-Freiheit aktivieren und Modus sowie Design wählen.',
+  cta: 'Bereit für deine erste KI-Webseite? Starte jetzt den KI-Assistenten — oder direkt mit komplettem Umfang.',
+};
+
+export function getPromoSceneNarration(sceneId: PromoSceneId): string {
+  return PROMO_SCENE_NARRATIONS[sceneId] ?? '';
+}
+
+export interface SpeechVoiceLike {
+  name: string;
+  lang: string;
+  localService?: boolean;
+}
+
+/**
+ * Wählt die natürlichste verfügbare deutsche Stimme aus dem Browser aus.
+ */
+export function pickPreferredGermanVoice<T extends SpeechVoiceLike>(voices: readonly T[]): T | null {
+  if (!voices.length) return null;
+  const deExact = voices.filter((v) => v.lang.toLowerCase().startsWith('de-de'));
+  const deAny = voices.filter((v) => v.lang.toLowerCase().startsWith('de'));
+  const pool = deExact.length > 0 ? deExact : deAny;
+  if (!pool.length) return null;
+
+  const preferredKeywords = ['natural', 'neural', 'google deutsch', 'anna', 'katja', 'hedda', 'helena', 'stefan', 'marcus'];
+  for (const kw of preferredKeywords) {
+    const match = pool.find((v) => v.name.toLowerCase().includes(kw));
+    if (match) return match;
+  }
+  return pool[0];
+}
 
 export function clampPromoTime(elapsedMs: number): number {
   if (!Number.isFinite(elapsedMs)) return 0;

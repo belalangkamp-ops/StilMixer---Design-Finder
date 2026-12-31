@@ -103,13 +103,23 @@ export const AiBlocksTabPanel: React.FC<AiBlocksTabPanelProps> = ({
   const [editorTab, setEditorTab] = useState<'html' | 'css' | 'js'>('html');
   const [copiedCanvasId, setCopiedCanvasId] = useState<string | null>(null);
 
-  const freeCanvases = creations.freeCanvases ?? [];
+  const allowFullCanvas = freedomSettings?.allowFullCanvas ?? true;
+  const allowCustomLook = freedomSettings?.allowCustomLook ?? true;
+  const allowCustomBlocks = freedomSettings?.allowCustomBlocks ?? true;
+  const allowWebImages = freedomSettings?.allowWebImages ?? true;
+
+  const freeCanvases = allowFullCanvas ? creations.freeCanvases ?? [] : [];
+  const visibleTheme = allowCustomLook ? creations.customTheme : null;
+  const visibleCustomBlocks = allowCustomBlocks ? creations.customBlocks : [];
+  const visibleWebImages = allowWebImages ? creations.webImages : [];
+  const visibleLayouts = allowCustomLook ? creations.customLayouts : [];
+
   const hasAny =
     freeCanvases.length > 0 ||
-    Boolean(creations.customTheme) ||
-    creations.customBlocks.length > 0 ||
-    creations.webImages.length > 0 ||
-    creations.customLayouts.length > 0;
+    Boolean(visibleTheme) ||
+    visibleCustomBlocks.length > 0 ||
+    visibleWebImages.length > 0 ||
+    visibleLayouts.length > 0;
 
   const handleQuickImageAdd = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -196,7 +206,7 @@ export const AiBlocksTabPanel: React.FC<AiBlocksTabPanelProps> = ({
         <div className="p-2.5 rounded-xl border border-cyan-500/25 bg-cyan-500/5 space-y-1.5">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[10.5px] font-bold uppercase tracking-wide text-cyan-700 dark:text-cyan-300">
-              KI-Freiheit
+              KI-Freiheit aktiv
             </span>
             {onOpenFreedomSettings && (
               <button
@@ -215,18 +225,16 @@ export const AiBlocksTabPanel: React.FC<AiBlocksTabPanelProps> = ({
               { active: freedomSettings.allowCustomLook, label: 'Look & Aufbau' },
               { active: freedomSettings.allowWebImages, label: 'Web-Bilder' },
               { active: freedomSettings.allowCustomBlocks, label: 'KI-Bausteine' },
-            ].map((item) => (
-              <span
-                key={item.label}
-                className={`px-1.5 py-0.5 rounded-md text-[10px] font-semibold border ${
-                  item.active
-                    ? 'bg-emerald-500/12 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
-                    : 'bg-slate-200/60 dark:bg-slate-800/60 border-slate-300/60 dark:border-white/10 text-slate-500 dark:text-slate-400 line-through'
-                }`}
-              >
-                {item.label}
-              </span>
-            ))}
+            ]
+              .filter((item) => item.active)
+              .map((item) => (
+                <span
+                  key={item.label}
+                  className="px-1.5 py-0.5 rounded-md text-[10px] font-semibold border bg-emerald-500/12 border-emerald-500/30 text-emerald-700 dark:text-emerald-300"
+                >
+                  {item.label}
+                </span>
+              ))}
           </div>
         </div>
       )}
@@ -405,7 +413,7 @@ export const AiBlocksTabPanel: React.FC<AiBlocksTabPanelProps> = ({
       )}
 
       {/* Aktiver eigener KI-Look */}
-      {creations.customTheme && (
+      {visibleTheme && creations.customTheme && (
         <div className="p-3 rounded-xl border border-violet-500/35 bg-violet-500/10 space-y-2">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
@@ -458,14 +466,14 @@ export const AiBlocksTabPanel: React.FC<AiBlocksTabPanelProps> = ({
       )}
 
       {/* KI-Ersatz-Bausteine */}
-      {creations.customBlocks.length > 0 && (
+      {visibleCustomBlocks.length > 0 && (
         <div className="space-y-1.5">
           <div className="flex items-center justify-between px-0.5">
             <h3 className="text-xs font-bold text-[#0f172a] dark:text-[#f8fafc]">
-              KI-Bausteine ({creations.customBlocks.length})
+              KI-Bausteine ({visibleCustomBlocks.length})
             </h3>
           </div>
-          {creations.customBlocks.map((block) => (
+          {visibleCustomBlocks.map((block) => (
             <div
               key={block.id}
               className={`p-2 rounded-xl border flex items-start gap-2 transition-all ${
@@ -510,10 +518,11 @@ export const AiBlocksTabPanel: React.FC<AiBlocksTabPanelProps> = ({
       )}
 
       {/* Bilder aus dem Netz hinzufügen & feineinstellen */}
+      {allowWebImages && (
       <div className="space-y-2">
         <h3 className="text-xs font-bold text-[#0f172a] dark:text-[#f8fafc] flex items-center gap-1.5 px-0.5">
           <ImageIcon className="w-3.5 h-3.5 text-cyan-500" aria-hidden="true" />
-          Web-Bilder ({creations.webImages.length})
+          Web-Bilder ({visibleWebImages.length})
         </h3>
 
         <form onSubmit={handleQuickImageAdd} className="flex items-center gap-1.5">
@@ -679,6 +688,7 @@ export const AiBlocksTabPanel: React.FC<AiBlocksTabPanelProps> = ({
           </div>
         ))}
       </div>
+      )}
 
       {hasAny && (
         <button

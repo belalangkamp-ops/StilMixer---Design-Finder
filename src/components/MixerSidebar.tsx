@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Check, ChevronDown, ChevronRight, Search, SlidersHorizontal, Sparkles, X } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, Search, Sparkles, X } from 'lucide-react';
 import { STYLE_BLOCKS, STYLE_BLOCKS_BY_ID } from '../data/blocks';
 import { MOOD_OPTIONS, STYLE_CATEGORIES } from '../data/categories';
 import { MEDIUM_MODE_IDS, MEDIUM_MODE_ID_SET, getMediumModeBlocks } from '../data/mediumMode';
@@ -22,7 +22,6 @@ import { ColorFocusPanel } from './ColorFocusPanel';
 
 interface MixerSidebarProps {
   mode: ExperienceMode;
-  onSwitchMode: (mode: ExperienceMode) => void;
   activeIds: string[];
   onToggleBlock: (id: string) => void;
   colorFocus: ColorFocusState;
@@ -54,7 +53,6 @@ interface MixerSidebarProps {
  */
 export const MixerSidebar: React.FC<MixerSidebarProps> = ({
   mode,
-  onSwitchMode,
   activeIds,
   onToggleBlock,
   colorFocus,
@@ -78,22 +76,33 @@ export const MixerSidebar: React.FC<MixerSidebarProps> = ({
   onOpenAssistant,
 }) => {
   const [selectedCategory, setSelectedCategory] = useState<StyleCategoryId | 'ai'>('backgrounds');
-  const [simpleShowAiTab, setSimpleShowAiTab] = useState(false);
+  const [simpleTab, setSimpleTab] = useState<'standard' | 'active' | 'ai'>('standard');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedMood, setSelectedMood] = useState<MoodTag | null>(null);
   const [onlyActive, setOnlyActive] = useState(false);
 
-  const aiFreeCanvasCount = aiCreations.freeCanvases?.length ?? 0;
+  const hasAnyAiFeature =
+    aiFreedomSettings.allowFullCanvas ||
+    aiFreedomSettings.allowCustomLook ||
+    aiFreedomSettings.allowWebImages ||
+    aiFreedomSettings.allowCustomBlocks;
+
+  const aiFreeCanvasCount = aiFreedomSettings.allowFullCanvas ? aiCreations.freeCanvases?.length ?? 0 : 0;
   const aiActiveCount =
     aiFreeCanvasCount +
-    (aiCreations.themeEnabled && aiCreations.customTheme ? 1 : 0) +
-    aiCreations.customBlocks.filter((b) => b.enabled).length +
-    aiCreations.webImages.length;
+    (aiFreedomSettings.allowCustomLook && aiCreations.themeEnabled && aiCreations.customTheme ? 1 : 0) +
+    (aiFreedomSettings.allowCustomBlocks ? aiCreations.customBlocks.filter((b) => b.enabled).length : 0) +
+    (aiFreedomSettings.allowWebImages ? aiCreations.webImages.length : 0);
   const aiTotalCount =
     aiFreeCanvasCount +
-    (aiCreations.customTheme ? 1 : 0) +
-    aiCreations.customBlocks.length +
-    aiCreations.webImages.length;
+    (aiFreedomSettings.allowCustomLook && aiCreations.customTheme ? 1 : 0) +
+    (aiFreedomSettings.allowCustomBlocks ? aiCreations.customBlocks.length : 0) +
+    (aiFreedomSettings.allowWebImages ? aiCreations.webImages.length : 0);
+
+  const effectiveSelectedCategory: StyleCategoryId | 'ai' =
+    selectedCategory === 'ai' && !hasAnyAiFeature ? 'backgrounds' : selectedCategory;
+  const effectiveSimpleTab: 'standard' | 'active' | 'ai' =
+    simpleTab === 'ai' && !hasAnyAiFeature ? 'standard' : simpleTab;
   const [openSubgroups, setOpenSubgroups] = useState<Record<string, boolean>>({
     'sport-stickers': true,
     'hobby-stickers': true,
@@ -120,7 +129,7 @@ export const MixerSidebar: React.FC<MixerSidebarProps> = ({
   const isCrossCategoryMode = Boolean(searchQuery.trim() || selectedMood || onlyActive);
 
   const filtered = filterBlocks(availableBlocks, {
-    categoryId: selectedCategory === 'ai' ? 'backgrounds' : selectedCategory,
+    categoryId: effectiveSelectedCategory === 'ai' ? 'backgrounds' : effectiveSelectedCategory,
     search: searchQuery,
     mood: selectedMood,
     onlyActive,
@@ -131,7 +140,7 @@ export const MixerSidebar: React.FC<MixerSidebarProps> = ({
   const filteredWithHiddenActive =
     isMedium && onlyActive
       ? filterBlocks(STYLE_BLOCKS, {
-          categoryId: selectedCategory === 'ai' ? 'backgrounds' : selectedCategory,
+          categoryId: effectiveSelectedCategory === 'ai' ? 'backgrounds' : effectiveSelectedCategory,
           search: searchQuery,
           mood: selectedMood,
           onlyActive: true,
@@ -200,25 +209,28 @@ export const MixerSidebar: React.FC<MixerSidebarProps> = ({
     );
   };
 
-  const activeCategoryObj = STYLE_CATEGORIES.find((c) => c.id === selectedCategory);
+  const activeCategoryObj = STYLE_CATEGORIES.find((c) => c.id === effectiveSelectedCategory);
 
   if (mode === 'simple') {
     const simpleIdSet = new Set(SIMPLE_MODE_IDS);
     const extraAdvancedCount = activeIds.filter((id) => !simpleIdSet.has(id)).length;
+    const activeBlocks = activeIds
+      .map((id) => STYLE_BLOCKS_BY_ID[id])
+      .filter((b): b is StyleBlock => Boolean(b));
 
     return (
       <aside className="flex flex-col h-full bg-transparent min-h-0 transition-colors" data-testid="sidebar-simple">
         {/* Optionale Grundfarbe */}
         <ColorFocusPanel colorFocus={colorFocus} onChange={onChangeColorFocus} />
 
-        {/* Schneller Umschalter zwischen Grund-Bausteinen und KI-Bausteinen */}
+        {/* Einzige Umschaltleiste im Einfach-Modus: Standard | Aktiv (X) [| KI] */}
         <div className="px-3.5 pt-2.5 flex items-center gap-1.5">
           <button
             type="button"
-            onClick={() => setSimpleShowAiTab(false)}
-            aria-pressed={!simpleShowAiTab}
-            className={`flex-1 py-1.5 text-[11px] font-semibold rounded-lg transition-all cursor-pointer ${
-              !simpleShowAiTab
+            onClick={() => setSimpleTab('standard')}
+            aria-pressed={effectiveSimpleTab === 'standard'}
+            className={`flex-1 py-1.5 text-[11px] font-semibold rounded-lg transition-all cursor-pointer whitespace-nowrap ${
+              effectiveSimpleTab === 'standard'
                 ? 'sm-rgb-btn-primary'
                 : 'bg-white/75 dark:bg-slate-800/70 border border-slate-200/80 dark:border-white/10 text-slate-600 dark:text-[#94a3b8]'
             }`}
@@ -227,42 +239,57 @@ export const MixerSidebar: React.FC<MixerSidebarProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => setSimpleShowAiTab(true)}
-            aria-pressed={simpleShowAiTab}
-            data-testid="sidebar-ai-tab-btn"
-            className={`flex-1 py-1.5 text-[11px] font-semibold rounded-lg inline-flex items-center justify-center gap-1 transition-all cursor-pointer ${
-              simpleShowAiTab
+            onClick={() => setSimpleTab('active')}
+            aria-pressed={effectiveSimpleTab === 'active'}
+            data-testid="sidebar-simple-active-tab"
+            className={`flex-1 py-1.5 text-[11px] font-semibold rounded-lg transition-all cursor-pointer whitespace-nowrap ${
+              effectiveSimpleTab === 'active'
                 ? 'sm-rgb-btn-primary'
-                : 'bg-white/75 dark:bg-slate-800/70 border border-violet-500/30 text-violet-700 dark:text-violet-300'
+                : 'bg-white/75 dark:bg-slate-800/70 border border-slate-200/80 dark:border-white/10 text-slate-600 dark:text-[#94a3b8]'
             }`}
           >
-            <Sparkles className="w-3 h-3" aria-hidden="true" />
-            KI-Bausteine{aiTotalCount > 0 ? ` (${aiTotalCount})` : ''}
+            Aktiv ({activeBlocks.length})
           </button>
+          {hasAnyAiFeature && (
+            <button
+              type="button"
+              onClick={() => setSimpleTab('ai')}
+              aria-pressed={effectiveSimpleTab === 'ai'}
+              data-testid="sidebar-ai-tab-btn"
+              className={`flex-1 py-1.5 text-[11px] font-semibold rounded-lg inline-flex items-center justify-center gap-1 transition-all cursor-pointer whitespace-nowrap ${
+                effectiveSimpleTab === 'ai'
+                  ? 'sm-rgb-btn-primary'
+                  : 'bg-white/75 dark:bg-slate-800/70 border border-violet-500/30 text-violet-700 dark:text-violet-300'
+              }`}
+            >
+              <Sparkles className="w-3 h-3" aria-hidden="true" />
+              KI{aiTotalCount > 0 ? ` (${aiTotalCount})` : ''}
+            </button>
+          )}
         </div>
 
         {/* Hinweis, falls Bausteine aus „Erweitert" aktiv geblieben sind */}
-        {!simpleShowAiTab && extraAdvancedCount > 0 && (
-          <div className="mx-3 mt-3 px-3 py-2 rounded-xl bg-cyan-500/10 border border-cyan-500/30 text-[11px] text-cyan-800 dark:text-cyan-200 flex items-center justify-between gap-2">
+        {effectiveSimpleTab === 'standard' && extraAdvancedCount > 0 && (
+          <div className="mx-3 mt-2.5 px-3 py-1.5 rounded-xl bg-cyan-500/10 border border-cyan-500/30 text-[11px] text-cyan-800 dark:text-cyan-200 flex items-center justify-between gap-2">
             <span>
               + {extraAdvancedCount}{' '}
               {extraAdvancedCount === 1
-                ? 'Profi-Baustein bleibt aktiv'
-                : 'Profi-Bausteine bleiben aktiv'}
+                ? 'Profi-Baustein aktiv'
+                : 'Profi-Bausteine aktiv'}
             </span>
             <button
               type="button"
-              onClick={() => onSwitchMode('advanced')}
+              onClick={() => setSimpleTab('active')}
               className="font-semibold underline whitespace-nowrap cursor-pointer"
             >
-              Anzeigen
+              Ansehen
             </button>
           </div>
         )}
 
-        {/* Übersichtliche Grund-Bausteine oder KI-Bausteine */}
+        {/* Übersichtliche Grund-Bausteine, Aktive oder KI-Bausteine */}
         <div className="flex-1 overflow-y-auto px-3.5 py-3.5 space-y-5 sm-scroll min-h-0">
-          {simpleShowAiTab ? (
+          {effectiveSimpleTab === 'ai' ? (
             <AiBlocksTabPanel
               creations={aiCreations}
               freedomSettings={aiFreedomSettings}
@@ -283,6 +310,19 @@ export const MixerSidebar: React.FC<MixerSidebarProps> = ({
               onClearAll={onClearAiCreations}
               onOpenAssistant={onOpenAssistant}
             />
+          ) : effectiveSimpleTab === 'active' ? (
+            activeBlocks.length === 0 ? (
+              <div className="text-center py-10 px-4">
+                <p className="text-sm font-medium text-[#0f172a] dark:text-[#f8fafc]">
+                  Noch keine Bausteine aktiv.
+                </p>
+                <p className="text-xs text-slate-600 dark:text-[#94a3b8] mt-1">
+                  Wähle unter „Standard“ Bausteine aus oder klicke oben auf „Zufall“.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-1.5">{activeBlocks.map(renderBlockCard)}</div>
+            )
           ) : SIMPLE_MODE_GROUPS.map((group) => (
             <div key={group.id}>
               <h3 className="text-xs font-bold text-[#0f172a] dark:text-[#f8fafc] mb-2 px-0.5">{group.title}</h3>
@@ -339,28 +379,9 @@ export const MixerSidebar: React.FC<MixerSidebarProps> = ({
           ))}
         </div>
 
-        {/* Kompakter Wechsel zu „Mittel" oder „Erweitert" */}
-        <div className="px-3.5 py-2.5 border-t border-slate-200/80 dark:border-white/10 bg-white/55 dark:bg-slate-950/35 flex items-center justify-between gap-2">
-          <span className="text-[11px] text-slate-600 dark:text-[#94a3b8] whitespace-nowrap">
-            Einfach · {SIMPLE_MODE_IDS.length} Optionen
-          </span>
-          <div className="flex items-center gap-2.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => onSwitchMode('medium')}
-              className="text-[11px] font-semibold text-violet-600 dark:text-violet-400 hover:underline whitespace-nowrap cursor-pointer"
-            >
-              Mittel ({MEDIUM_MODE_IDS.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => onSwitchMode('advanced')}
-              className="inline-flex items-center gap-1 text-[11px] font-semibold text-cyan-600 dark:text-cyan-400 hover:underline whitespace-nowrap cursor-pointer"
-            >
-              <SlidersHorizontal className="w-3 h-3" aria-hidden="true" />
-              Alle {STYLE_BLOCKS.length}
-            </button>
-          </div>
+        {/* Ruhige Info-Fußzeile (Modus-Wechsel nur oben im Header) */}
+        <div className="px-3.5 py-2 border-t border-slate-200/80 dark:border-white/10 bg-white/55 dark:bg-slate-950/35 text-[11px] text-slate-600 dark:text-[#94a3b8]">
+          {SIMPLE_MODE_IDS.length} Grund-Optionen · Modus oben im Header wechselbar
         </div>
       </aside>
     );
@@ -376,19 +397,19 @@ export const MixerSidebar: React.FC<MixerSidebarProps> = ({
 
       {/* Hinweis in „Mittel", falls zusätzliche Bausteine aus „Erweitert" aktiv geblieben sind */}
       {isMedium && extraFromAdvancedCount > 0 && (
-        <div className="mx-3 mt-3 px-3 py-2 rounded-xl bg-violet-500/10 border border-violet-500/30 text-[11px] text-violet-800 dark:text-violet-200 flex items-center justify-between gap-2">
+        <div className="mx-3 mt-2.5 px-3 py-1.5 rounded-xl bg-violet-500/10 border border-violet-500/30 text-[11px] text-violet-800 dark:text-violet-200 flex items-center justify-between gap-2">
           <span>
             + {extraFromAdvancedCount}{' '}
             {extraFromAdvancedCount === 1
-              ? 'Profi-Baustein bleibt aktiv'
-              : 'Profi-Bausteine bleiben aktiv'}
+              ? 'Profi-Baustein aktiv'
+              : 'Profi-Bausteine aktiv'}
           </span>
           <button
             type="button"
-            onClick={() => onSwitchMode('advanced')}
+            onClick={() => setOnlyActive(true)}
             className="font-semibold underline whitespace-nowrap cursor-pointer"
           >
-            Alle zeigen
+            Anzeigen
           </button>
         </div>
       )}
@@ -463,7 +484,7 @@ export const MixerSidebar: React.FC<MixerSidebarProps> = ({
           aria-label="Design-Kategorien"
         >
           {STYLE_CATEGORIES.map((cat) => {
-            const isSelected = selectedCategory === cat.id;
+            const isSelected = effectiveSelectedCategory === cat.id;
             const catActiveCount = availableBlocks.filter(
               (b) => b.categoryId === cat.id && activeSet.has(b.id),
             ).length;
@@ -485,23 +506,25 @@ export const MixerSidebar: React.FC<MixerSidebarProps> = ({
               </button>
             );
           })}
-          <button
-            type="button"
-            role="tab"
-            aria-selected={selectedCategory === 'ai'}
-            data-testid="sidebar-ai-tab-btn"
-            onClick={() => setSelectedCategory('ai')}
-            className={`col-span-3 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-              selectedCategory === 'ai'
-                ? 'sm-rgb-btn-primary'
-                : 'text-violet-700 dark:text-violet-300 bg-violet-500/10 border border-violet-500/25 hover:bg-violet-500/20'
-            }`}
-          >
-            <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-            <span className="truncate">
-              KI-Bausteine{aiActiveCount > 0 ? ` (${aiActiveCount} aktiv)` : aiTotalCount > 0 ? ` (${aiTotalCount})` : ''}
-            </span>
-          </button>
+          {hasAnyAiFeature && (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={effectiveSelectedCategory === 'ai'}
+              data-testid="sidebar-ai-tab-btn"
+              onClick={() => setSelectedCategory('ai')}
+              className={`col-span-3 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                effectiveSelectedCategory === 'ai'
+                  ? 'sm-rgb-btn-primary'
+                  : 'text-violet-700 dark:text-violet-300 bg-violet-500/10 border border-violet-500/25 hover:bg-violet-500/20'
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span className="truncate">
+                KI-Bausteine{aiActiveCount > 0 ? ` (${aiActiveCount} aktiv)` : aiTotalCount > 0 ? ` (${aiTotalCount})` : ''}
+              </span>
+            </button>
+          )}
         </div>
       )}
 
@@ -545,7 +568,7 @@ export const MixerSidebar: React.FC<MixerSidebarProps> = ({
               <div className="space-y-1.5">{filteredWithHiddenActive.map(renderBlockCard)}</div>
             )}
           </>
-        ) : selectedCategory === 'ai' ? (
+        ) : effectiveSelectedCategory === 'ai' ? (
           <AiBlocksTabPanel
             creations={aiCreations}
             freedomSettings={aiFreedomSettings}
@@ -618,26 +641,11 @@ export const MixerSidebar: React.FC<MixerSidebarProps> = ({
         )}
       </div>
 
-      {/* Cockpit-Statuszeile unten */}
-      <div className="px-4 py-2 border-t border-slate-200/80 dark:border-white/10 bg-white/55 dark:bg-slate-950/35 text-[11px] text-slate-600 dark:text-[#94a3b8] flex items-center justify-between gap-2">
-        {isMedium ? (
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="truncate">Mittel · {MEDIUM_MODE_IDS.length} Bausteine</span>
-            <button
-              type="button"
-              onClick={() => onSwitchMode('advanced')}
-              className="text-cyan-600 dark:text-cyan-400 font-semibold hover:underline whitespace-nowrap cursor-pointer"
-            >
-              Alle {STYLE_BLOCKS.length} zeigen
-            </button>
-          </div>
-        ) : (
-          <span>{STYLE_BLOCKS.length} Bausteine verfügbar</span>
-        )}
-        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-white/75 dark:bg-slate-800/70 border border-slate-200/80 dark:border-white/10 font-mono-ui font-semibold text-[#0f172a] dark:text-[#f8fafc] shrink-0">
-          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shadow-[0_0_8px_#10b981]" aria-hidden="true" />
-          {activeIds.length} aktiv
-        </span>
+      {/* Ruhige Info-Fußzeile (Modus-Wechsel nur im Header, Aktive-Zahl nur bei „Nur aktive“) */}
+      <div className="px-4 py-2 border-t border-slate-200/80 dark:border-white/10 bg-white/55 dark:bg-slate-950/35 text-[11px] text-slate-600 dark:text-[#94a3b8]">
+        {isMedium
+          ? `${MEDIUM_MODE_IDS.length} von ${STYLE_BLOCKS.length} Bausteinen`
+          : `${STYLE_BLOCKS.length} Bausteine verfügbar`}
       </div>
     </aside>
   );

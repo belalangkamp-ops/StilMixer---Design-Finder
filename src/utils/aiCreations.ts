@@ -22,15 +22,15 @@ import {
   AppearanceMode,
 } from '../types/style';
 
-export const AI_FREEDOM_SETTINGS_KEY = 'stilmixer.ai-freedom-settings.v1';
+export const AI_FREEDOM_SETTINGS_KEY = 'stilmixer.ai-freedom-settings.v2';
 export const AI_CREATIONS_STORAGE_KEY = 'stilmixer.ai-creations.v1';
 
 export const DEFAULT_AI_FREEDOM_SETTINGS: AiFreedomSettings = {
-  allowFullCanvas: true,
-  allowCustomLook: true,
-  allowWebImages: true,
-  allowCustomBlocks: true,
-  persistLocally: true,
+  allowFullCanvas: false,
+  allowCustomLook: false,
+  allowWebImages: false,
+  allowCustomBlocks: false,
+  persistLocally: false,
 };
 
 export const EMPTY_AI_CREATIONS: AiCreationsState = {
@@ -697,11 +697,11 @@ export function loadAiFreedomSettings(): AiFreedomSettings {
     if (!raw) return { ...DEFAULT_AI_FREEDOM_SETTINGS };
     const parsed = JSON.parse(raw) as Partial<AiFreedomSettings>;
     return {
-      allowFullCanvas: parsed.allowFullCanvas !== false,
-      allowCustomLook: parsed.allowCustomLook !== false,
-      allowWebImages: parsed.allowWebImages !== false,
-      allowCustomBlocks: parsed.allowCustomBlocks !== false,
-      persistLocally: parsed.persistLocally !== false,
+      allowFullCanvas: Boolean(parsed.allowFullCanvas),
+      allowCustomLook: Boolean(parsed.allowCustomLook),
+      allowWebImages: Boolean(parsed.allowWebImages),
+      allowCustomBlocks: Boolean(parsed.allowCustomBlocks),
+      persistLocally: Boolean(parsed.persistLocally),
     };
   } catch {
     return { ...DEFAULT_AI_FREEDOM_SETTINGS };

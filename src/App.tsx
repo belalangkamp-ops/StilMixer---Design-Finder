@@ -212,6 +212,7 @@ export default function App() {
   const [exportOpen, setExportOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsFocusSection, setSettingsFocusSection] = useState<'api-key' | 'ai-freedom' | null>(null);
+  const [continueToAssistantAfterSettings, setContinueToAssistantAfterSettings] = useState(false);
   const [userApiKey, setUserApiKey] = useState<string>(() => loadUserApiKey());
   const [hasServerKey, setHasServerKey] = useState<boolean>(false);
   const [apiKeyChecked, setApiKeyChecked] = useState<boolean>(false);
@@ -621,20 +622,47 @@ export default function App() {
     }
   };
 
+  const effectiveAiCreations: AiCreationsState = {
+    ...aiCreations,
+    freeCanvases: aiFreedomSettings.allowFullCanvas ? aiCreations.freeCanvases : [],
+    customTheme: aiFreedomSettings.allowCustomLook ? aiCreations.customTheme : null,
+    themeEnabled: aiFreedomSettings.allowCustomLook ? aiCreations.themeEnabled : false,
+    customLayouts: aiFreedomSettings.allowCustomLook ? aiCreations.customLayouts : [],
+    customBlocks: aiFreedomSettings.allowCustomBlocks ? aiCreations.customBlocks : [],
+    webImages: aiFreedomSettings.allowWebImages ? aiCreations.webImages : [],
+  };
+
+  const effectiveUseFreeCanvas =
+    aiFreedomSettings.allowFullCanvas &&
+    useFreeCanvas &&
+    effectiveAiCreations.freeCanvases.length > 0;
+
+  const effectiveUseCustomLayout =
+    aiFreedomSettings.allowCustomLook &&
+    !effectiveUseFreeCanvas &&
+    useCustomLayout &&
+    effectiveAiCreations.customLayouts.length > 0;
+
   const activeFreeCanvasObj =
-    useFreeCanvas && aiCreations.freeCanvases.length > 0
-      ? aiCreations.freeCanvases.find((c) => c.id === aiCreations.activeCanvasId) ??
-        aiCreations.freeCanvases[0]
+    effectiveUseFreeCanvas && effectiveAiCreations.freeCanvases.length > 0
+      ? effectiveAiCreations.freeCanvases.find((c) => c.id === effectiveAiCreations.activeCanvasId) ??
+        effectiveAiCreations.freeCanvases[0]
       : null;
 
   const aiCreationsSummaryText = [
-    aiCreations.freeCanvases[0] ? `FreieLeinwand="${aiCreations.freeCanvases[0].tabLabel}"` : '',
-    aiCreations.customTheme ? `Look="${aiCreations.customTheme.name}"` : '',
-    aiCreations.customLayouts[0] ? `Aufbau="${aiCreations.customLayouts[0].tabLabel}"` : '',
-    aiCreations.customBlocks.length > 0
-      ? `KI-Bausteine=[${aiCreations.customBlocks.map((b) => b.name).join(', ')}]`
+    effectiveAiCreations.freeCanvases[0]
+      ? `FreieLeinwand="${effectiveAiCreations.freeCanvases[0].tabLabel}"`
       : '',
-    aiCreations.webImages.length > 0 ? `Bilder=${aiCreations.webImages.length}` : '',
+    effectiveAiCreations.customTheme ? `Look="${effectiveAiCreations.customTheme.name}"` : '',
+    effectiveAiCreations.customLayouts[0]
+      ? `Aufbau="${effectiveAiCreations.customLayouts[0].tabLabel}"`
+      : '',
+    effectiveAiCreations.customBlocks.length > 0
+      ? `KI-Bausteine=[${effectiveAiCreations.customBlocks.map((b) => b.name).join(', ')}]`
+      : '',
+    effectiveAiCreations.webImages.length > 0
+      ? `Bilder=${effectiveAiCreations.webImages.length}`
+      : '',
   ]
     .filter(Boolean)
     .join(', ');
@@ -871,19 +899,8 @@ export default function App() {
           </button>
         </nav>
 
-        {/* Rechte Aktionen: Live-Status-Chip + Theme-Switcher (Sonne/Mond) + RGB Export-Button */}
+        {/* Rechte Aktionen: App-Hell/Dunkel + Einstellungen + RGB Export-Button */}
         <div className="flex items-center gap-1 sm:gap-2 shrink-0">
-          <div
-            className="hidden 2xl:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/75 dark:bg-slate-800/70 backdrop-blur-md border border-slate-200/80 dark:border-white/10 text-[11px] font-medium text-[#0f172a] dark:text-[#f8fafc] whitespace-nowrap"
-            aria-label={`${activeIds.length} aktive Design-Bausteine`}
-          >
-            <span
-              className="w-2 h-2 rounded-full bg-emerald-500 shadow-[0_0_8px_#10b981]"
-              aria-hidden="true"
-            />
-            <span className="font-mono-ui">{activeIds.length} Aktiv</span>
-          </div>
-
           <div
             className="flex items-center bg-slate-100/90 dark:bg-slate-800/75 p-0.5 rounded-xl border border-slate-200/80 dark:border-white/10"
             role="group"
@@ -1020,10 +1037,10 @@ export default function App() {
             mobilePane === 'controls' ? 'hidden lg:flex' : 'flex'
           } flex-1 flex-col min-w-0 min-h-0 rounded-2xl bg-white/80 dark:bg-slate-900/75 backdrop-blur-md border border-slate-200/80 dark:border-white/10 shadow-[0_8px_32px_rgba(15,23,42,0.06)] dark:shadow-[0_16px_44px_rgba(0,0,0,0.45)] overflow-hidden transition-colors`}
         >
-          {/* Werkzeugleiste über der Vorschau */}
-          <div className="px-4 py-2.5 bg-white/60 dark:bg-slate-950/45 border-b border-slate-200/80 dark:border-white/10 flex flex-wrap items-center justify-between gap-2.5 transition-colors">
-            {/* Demo-Inhalt Umschalter inkl. KI-Aufbau Tab */}
-            <div className="flex items-center gap-1 bg-slate-100/90 dark:bg-slate-800/75 p-0.5 rounded-xl border border-slate-200/70 dark:border-white/10 overflow-x-auto sm-scroll">
+          {/* Schlanke einzeilige Werkzeugleiste über der Demo-Webseite */}
+          <div className="px-2.5 sm:px-3 py-1.5 min-h-[42px] bg-white/65 dark:bg-slate-950/50 border-b border-slate-200/80 dark:border-white/10 flex items-center justify-between gap-2 transition-colors">
+            {/* Demo-Inhalt Tabs (inkl. KI-Aufbau & Voll-Freiheit) – scrollbar statt mehrzeilig */}
+            <div className="flex-1 min-w-0 flex items-center gap-0.5 bg-slate-100/90 dark:bg-slate-800/75 p-0.5 rounded-xl border border-slate-200/70 dark:border-white/10 overflow-x-auto flex-nowrap sm-scroll">
               {DEMO_TEMPLATE_LIST.map((tpl) => {
                 const active = !useFreeCanvas && !useCustomLayout && templateId === tpl.id;
                 return (
@@ -1036,7 +1053,7 @@ export default function App() {
                       setTemplateId(tpl.id);
                     }}
                     aria-pressed={active}
-                    className={`px-2.5 py-1 text-[11px] font-medium rounded-lg whitespace-nowrap transition-all cursor-pointer ${
+                    className={`px-2 py-1 text-[11px] font-medium rounded-lg whitespace-nowrap shrink-0 transition-all cursor-pointer ${
                       active
                         ? 'sm-rgb-btn-primary font-semibold'
                         : 'text-slate-600 dark:text-[#94a3b8] hover:text-[#0f172a] dark:hover:text-[#f8fafc]'
@@ -1047,101 +1064,158 @@ export default function App() {
                 );
               })}
 
-              {aiCreations.freeCanvases.map((canvas) => {
-                const active = useFreeCanvas && aiCreations.activeCanvasId === canvas.id;
-                return (
-                  <button
-                    key={canvas.id}
-                    type="button"
-                    data-testid="template-ai-canvas-tab"
-                    onClick={() => {
-                      setAiCreations((prev) => ({ ...prev, activeCanvasId: canvas.id }));
-                      setUseFreeCanvas(true);
-                      setUseCustomLayout(false);
-                    }}
-                    aria-pressed={active}
-                    title={`Freie KI-Leinwand: ${canvas.title}`}
-                    className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded-lg whitespace-nowrap transition-all cursor-pointer ${
-                      active
-                        ? 'sm-rgb-btn-primary'
-                        : 'text-fuchsia-700 dark:text-fuchsia-300 hover:bg-fuchsia-500/15'
-                    }`}
-                  >
-                    <Sparkles className="w-3 h-3 shrink-0" aria-hidden="true" />
-                    <span>Frei: {canvas.tabLabel}</span>
-                  </button>
-                );
-              })}
-
-              {aiCreations.customLayouts.map((layout) => {
-                const active = !useFreeCanvas && useCustomLayout && aiCreations.activeLayoutId === layout.id;
-                return (
-                  <button
-                    key={layout.id}
-                    type="button"
-                    data-testid="template-ai-layout-tab"
-                    onClick={() => {
-                      setAiCreations((prev) => ({ ...prev, activeLayoutId: layout.id }));
-                      setUseFreeCanvas(false);
-                      setUseCustomLayout(true);
-                    }}
-                    aria-pressed={active}
-                    title={`KI-Aufbau: ${layout.tabLabel}`}
-                    className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded-lg whitespace-nowrap transition-all cursor-pointer ${
-                      active
-                        ? 'sm-rgb-btn-primary'
-                        : 'text-violet-700 dark:text-violet-300 hover:bg-violet-500/15'
-                    }`}
-                  >
-                    <Sparkles className="w-3 h-3 shrink-0" aria-hidden="true" />
-                    <span>KI: {layout.tabLabel}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Geräte-Vorschau (nur im Modus „Erweitert" und ab Tablet-Breite) */}
-            {!isSimple && (
-              <div
-                className="hidden md:flex items-center gap-1 bg-slate-100/90 dark:bg-slate-800/75 p-0.5 rounded-xl border border-slate-200/70 dark:border-white/10"
-                role="group"
-                aria-label="Geräte-Vorschau"
-              >
-                {[
-                  { id: 'desktop' as DeviceMode, label: 'Desktop', Icon: Monitor },
-                  { id: 'tablet' as DeviceMode, label: 'Tablet', Icon: Tablet },
-                  { id: 'mobile' as DeviceMode, label: 'Handy', Icon: Smartphone },
-                ].map(({ id, label, Icon }) => {
-                  const active = deviceMode === id;
+              {aiFreedomSettings.allowFullCanvas &&
+                aiCreations.freeCanvases.map((canvas) => {
+                  const active = effectiveUseFreeCanvas && aiCreations.activeCanvasId === canvas.id;
                   return (
                     <button
-                      key={id}
+                      key={canvas.id}
                       type="button"
-                      onClick={() => setDeviceMode(id)}
+                      data-testid="template-ai-canvas-tab"
+                      onClick={() => {
+                        setAiCreations((prev) => ({ ...prev, activeCanvasId: canvas.id }));
+                        setUseFreeCanvas(true);
+                        setUseCustomLayout(false);
+                      }}
                       aria-pressed={active}
-                      aria-label={`${label}-Vorschau`}
-                      title={`${label}-Vorschau`}
-                      className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded-lg whitespace-nowrap cursor-pointer transition-all ${
+                      title={`Freie KI-Leinwand: ${canvas.title}`}
+                      className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold rounded-lg whitespace-nowrap shrink-0 transition-all cursor-pointer ${
                         active
-                          ? 'bg-white dark:bg-slate-950/90 text-[#0f172a] dark:text-[#f8fafc] shadow-xs ring-1 ring-slate-200/80 dark:ring-cyan-400/40'
-                          : 'text-slate-600 dark:text-[#94a3b8] hover:text-[#0f172a] dark:hover:text-[#f8fafc]'
+                          ? 'sm-rgb-btn-primary'
+                          : 'text-fuchsia-700 dark:text-fuchsia-300 hover:bg-fuchsia-500/15'
                       }`}
                     >
-                      <Icon className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span className="hidden sm:inline">{label}</span>
+                      <Sparkles className="w-3 h-3 shrink-0" aria-hidden="true" />
+                      <span>Frei: {canvas.tabLabel}</span>
                     </button>
                   );
                 })}
+
+              {aiFreedomSettings.allowCustomLook &&
+                aiCreations.customLayouts.map((layout) => {
+                  const active =
+                    effectiveUseCustomLayout && aiCreations.activeLayoutId === layout.id;
+                  return (
+                    <button
+                      key={layout.id}
+                      type="button"
+                      data-testid="template-ai-layout-tab"
+                      onClick={() => {
+                        setAiCreations((prev) => ({ ...prev, activeLayoutId: layout.id }));
+                        setUseFreeCanvas(false);
+                        setUseCustomLayout(true);
+                      }}
+                      aria-pressed={active}
+                      title={`KI-Aufbau: ${layout.tabLabel}`}
+                      className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold rounded-lg whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                        active
+                          ? 'sm-rgb-btn-primary'
+                          : 'text-violet-700 dark:text-violet-300 hover:bg-violet-500/15'
+                      }`}
+                    >
+                      <Sparkles className="w-3 h-3 shrink-0" aria-hidden="true" />
+                      <span>KI: {layout.tabLabel}</span>
+                    </button>
+                  );
+                })}
+            </div>
+
+            {/* Rechte kompakte Vorschau-Steuerung: Gerät + Demo-Hell/Dunkel + Vollbild */}
+            <div className="flex items-center gap-1.5 shrink-0">
+              {!isSimple && (
+                <div
+                  className="hidden md:flex items-center gap-0.5 bg-slate-100/90 dark:bg-slate-800/75 p-0.5 rounded-xl border border-slate-200/70 dark:border-white/10"
+                  role="group"
+                  aria-label="Geräte-Vorschau"
+                >
+                  {[
+                    { id: 'desktop' as DeviceMode, label: 'Desktop', Icon: Monitor },
+                    { id: 'tablet' as DeviceMode, label: 'Tablet', Icon: Tablet },
+                    { id: 'mobile' as DeviceMode, label: 'Handy', Icon: Smartphone },
+                  ].map(({ id, label, Icon }) => {
+                    const active = deviceMode === id;
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        onClick={() => setDeviceMode(id)}
+                        aria-pressed={active}
+                        aria-label={`${label}-Vorschau`}
+                        title={`${label}-Vorschau`}
+                        className={`inline-flex items-center justify-center w-7 h-7 rounded-lg cursor-pointer transition-all ${
+                          active
+                            ? 'bg-white dark:bg-slate-950/90 text-[#0f172a] dark:text-[#f8fafc] shadow-xs ring-1 ring-slate-200/80 dark:ring-cyan-400/40'
+                            : 'text-slate-600 dark:text-[#94a3b8] hover:text-[#0f172a] dark:hover:text-[#f8fafc]'
+                        }`}
+                      >
+                        <Icon className="w-3.5 h-3.5" aria-hidden="true" />
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Einziger Hell-/Dunkel-Schalter für die Demo-Webseite */}
+              <div
+                className="inline-flex items-center bg-slate-100/90 dark:bg-slate-800/75 p-0.5 rounded-xl border border-slate-200/70 dark:border-white/10 shrink-0"
+                role="group"
+                aria-label="Demo-Webseite hell oder dunkel umschalten"
+                data-testid="preview-appearance-switch"
+              >
+                <button
+                  type="button"
+                  onClick={() => handleSetPreviewAppearance('light')}
+                  aria-pressed={!isPreviewDark}
+                  aria-label="Demo-Webseite Hell"
+                  title="Demo-Webseite: Hell"
+                  data-testid="preview-appearance-light-btn"
+                  className={`inline-flex items-center gap-1 px-2 h-7 text-[11px] font-semibold rounded-lg transition-all whitespace-nowrap cursor-pointer ${
+                    !isPreviewDark
+                      ? 'bg-white text-[#0f172a] shadow-xs ring-1 ring-slate-200/80'
+                      : 'text-slate-600 dark:text-[#94a3b8] hover:text-[#0f172a] dark:hover:text-[#f8fafc]'
+                  }`}
+                >
+                  <Sun className={`w-3.5 h-3.5 ${!isPreviewDark ? 'text-amber-500' : ''}`} aria-hidden="true" />
+                  <span className="hidden xl:inline">Hell</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSetPreviewAppearance('dark')}
+                  aria-pressed={isPreviewDark}
+                  aria-label="Demo-Webseite Dunkel"
+                  title="Demo-Webseite: Dunkel"
+                  data-testid="preview-appearance-dark-btn"
+                  className={`inline-flex items-center gap-1 px-2 h-7 text-[11px] font-semibold rounded-lg transition-all whitespace-nowrap cursor-pointer ${
+                    isPreviewDark
+                      ? 'bg-slate-950 text-[#f8fafc] shadow-[0_0_12px_rgba(6,182,212,0.28)] ring-1 ring-white/15'
+                      : 'text-slate-600 hover:text-[#0f172a]'
+                  }`}
+                >
+                  <Moon className={`w-3.5 h-3.5 ${isPreviewDark ? 'text-cyan-400' : ''}`} aria-hidden="true" />
+                  <span className="hidden xl:inline">Dunkel</span>
+                </button>
               </div>
-            )}
+
+              <button
+                type="button"
+                onClick={handleEnterFullscreen}
+                aria-label="Demo-Webseite im Vollbild öffnen"
+                title="Vollbild (inkl. Browser-Leiste)"
+                data-testid="preview-fullscreen-btn"
+                className="inline-flex items-center gap-1 px-2 h-8 text-[11px] font-semibold rounded-xl bg-white/85 dark:bg-slate-900/85 border border-slate-200/80 dark:border-white/15 text-[#0f172a] dark:text-[#f8fafc] hover:border-cyan-500/60 dark:hover:border-cyan-400/60 shadow-xs whitespace-nowrap cursor-pointer transition-all"
+              >
+                <Maximize2 className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" aria-hidden="true" />
+                <span className="hidden xl:inline">Vollbild</span>
+              </button>
+            </div>
           </div>
 
-          {/* Mobile Schnellaktionen */}
-          <div className="md:hidden px-4 py-2 bg-white/70 dark:bg-slate-900/60 border-b border-slate-200/80 dark:border-white/10 flex items-center gap-1.5 overflow-x-auto sm-scroll">
+          {/* Mobile Schnellaktionen (nur auf kleinen Bildschirmen) */}
+          <div className="md:hidden px-2.5 py-1.5 bg-white/70 dark:bg-slate-900/60 border-b border-slate-200/80 dark:border-white/10 flex items-center gap-1.5 overflow-x-auto sm-scroll">
             <button
               type="button"
               onClick={() => setAssistantOpen(true)}
-              className="sm-ai-hero-btn inline-flex items-center gap-1 px-3 py-1.5 text-[11px] font-extrabold rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
+              className="sm-ai-hero-btn inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-extrabold rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Sparkles className="w-3 h-3 sm-ai-sparkle" aria-hidden="true" />
               KI-Assistent
@@ -1149,7 +1223,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setBacklogOpen(true)}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium rounded-lg border border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300 whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium rounded-lg border border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300 whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Lightbulb className="w-3 h-3" aria-hidden="true" />
               Dev-Liste{openBacklogCount > 0 ? ` (${openBacklogCount})` : ''}
@@ -1157,7 +1231,7 @@ export default function App() {
             <button
               type="button"
               onClick={handleSurprise}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium rounded-lg border border-slate-200/80 dark:border-white/10 bg-white/80 dark:bg-slate-800/75 text-[#0f172a] dark:text-[#f8fafc] whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium rounded-lg border border-slate-200/80 dark:border-white/10 bg-white/80 dark:bg-slate-800/75 text-[#0f172a] dark:text-[#f8fafc] whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Dice5 className="w-3 h-3 text-cyan-500" aria-hidden="true" />
               {isSimple ? 'Zufall' : 'Überrasch mich'}
@@ -1166,7 +1240,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={handleOnePerCategory}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium rounded-lg border border-slate-200/80 dark:border-white/10 bg-white/80 dark:bg-slate-800/75 text-[#0f172a] dark:text-[#f8fafc] whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium rounded-lg border border-slate-200/80 dark:border-white/10 bg-white/80 dark:bg-slate-800/75 text-[#0f172a] dark:text-[#f8fafc] whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Layers className="w-3 h-3 text-violet-500" aria-hidden="true" />
                 Pro Kategorie 1
@@ -1175,130 +1249,36 @@ export default function App() {
             <button
               type="button"
               onClick={handleReset}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium rounded-lg border border-slate-200/80 dark:border-white/10 bg-white/80 dark:bg-slate-800/75 text-slate-600 dark:text-[#94a3b8] whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium rounded-lg border border-slate-200/80 dark:border-white/10 bg-white/80 dark:bg-slate-800/75 text-slate-600 dark:text-[#94a3b8] whitespace-nowrap shrink-0 cursor-pointer"
             >
               <RotateCcw className="w-3 h-3" aria-hidden="true" />
-              Zurücksetzen
+              Reset
             </button>
             <button
               type="button"
               onClick={() => setExportOpen(true)}
-              className="sm-rgb-btn-primary inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
+              data-testid="mobile-strip-prompt-export-btn"
+              className="sm-rgb-btn-primary sm:hidden inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
             >
               <FileText className="w-3 h-3" aria-hidden="true" />
               KI-Prompt
             </button>
           </div>
 
-          {/* Aktive Bausteine Leiste (transparente Cockpit-Chips mit Glow-Punkt, direkt entfernbar) */}
-          {activeIds.length > 0 && (
-            <div className="px-4 py-2 bg-white/55 dark:bg-slate-950/35 border-b border-slate-200/80 dark:border-white/10 flex items-center gap-1.5 overflow-x-auto sm-scroll">
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 dark:text-[#94a3b8] whitespace-nowrap mr-1">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shadow-[0_0_8px_#10b981]" aria-hidden="true" />
-                Aktiv:
-              </span>
-              {activeIds.map((id) => {
-                const block = STYLE_BLOCKS_BY_ID[id];
-                if (!block) return null;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => toggleBlock(id)}
-                    aria-label={`${block.name} entfernen`}
-                    className="inline-flex items-center gap-1 px-2.5 py-0.5 text-[11px] font-medium rounded-full bg-white/80 dark:bg-slate-800/70 text-[#0f172a] dark:text-[#f8fafc] border border-slate-200/90 dark:border-white/15 hover:border-cyan-500/70 dark:hover:border-cyan-400/70 hover:shadow-[0_0_10px_rgba(6,182,212,0.2)] whitespace-nowrap shrink-0 cursor-pointer transition-all"
-                  >
-                    <span>{block.name}</span>
-                    <X className="w-3 h-3 text-pink-600 dark:text-cyan-400" aria-hidden="true" />
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
-          {/* Scrollbare Vorschau-Bühne mit eigenem Hell-/Dunkel-Schalter direkt an der Demo-Webseite */}
+          {/* Scrollbare Vorschau-Bühne ohne zusätzliche Kopfzeile, damit maximal viel Demo sichtbar ist */}
           <div
             ref={previewContainerRef}
-            className="sm-studio-stage flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 sm-scroll"
+            className="sm-studio-stage flex-1 overflow-y-auto p-2.5 sm:p-4 lg:p-5 sm-scroll"
           >
-            <div
-              className={`${
-                !isSimple && deviceMode === 'mobile'
-                  ? 'max-w-[390px] mx-auto'
-                  : !isSimple && deviceMode === 'tablet'
-                    ? 'max-w-[768px] mx-auto'
-                    : 'w-full'
-              } mb-2.5 flex items-center justify-between gap-2 transition-all duration-300`}
-            >
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-600 dark:text-[#94a3b8] truncate">
-                <span className="w-1.5 h-1.5 rounded-full bg-cyan-500/80 shrink-0" aria-hidden="true" />
-                <span className="truncate">Demo-Webseite</span>
-              </span>
-
-              <div className="flex items-center gap-1.5 shrink-0">
-                <div
-                  className="inline-flex items-center bg-white/85 dark:bg-slate-900/85 backdrop-blur-md p-0.5 rounded-xl border border-slate-200/80 dark:border-white/15 shadow-xs shrink-0"
-                  role="group"
-                  aria-label="Demo-Webseite hell oder dunkel umschalten"
-                  data-testid="preview-appearance-switch"
-                >
-                  <button
-                    type="button"
-                    onClick={() => handleSetPreviewAppearance('light')}
-                    aria-pressed={!isPreviewDark}
-                    aria-label="Demo-Webseite Hell"
-                    title="Demo-Webseite: Hell"
-                    data-testid="preview-appearance-light-btn"
-                    className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold rounded-lg transition-all whitespace-nowrap cursor-pointer ${
-                      !isPreviewDark
-                        ? 'bg-slate-900 text-white shadow-xs dark:bg-white dark:text-[#0f172a]'
-                        : 'text-slate-600 dark:text-[#94a3b8] hover:text-[#0f172a] dark:hover:text-[#f8fafc]'
-                    }`}
-                  >
-                    <Sun className={`w-3 h-3 ${!isPreviewDark ? 'text-amber-400 dark:text-amber-500' : ''}`} aria-hidden="true" />
-                    Hell
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleSetPreviewAppearance('dark')}
-                    aria-pressed={isPreviewDark}
-                    aria-label="Demo-Webseite Dunkel"
-                    title="Demo-Webseite: Dunkel"
-                    data-testid="preview-appearance-dark-btn"
-                    className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold rounded-lg transition-all whitespace-nowrap cursor-pointer ${
-                      isPreviewDark
-                        ? 'bg-slate-950 text-[#f8fafc] shadow-[0_0_12px_rgba(6,182,212,0.28)] ring-1 ring-white/15'
-                        : 'text-slate-600 hover:text-[#0f172a]'
-                    }`}
-                  >
-                    <Moon className={`w-3 h-3 ${isPreviewDark ? 'text-cyan-400' : ''}`} aria-hidden="true" />
-                    Dunkel
-                  </button>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={handleEnterFullscreen}
-                  aria-label="Demo-Webseite im Vollbild öffnen"
-                  title="Vollbild (inkl. Browser-Leiste)"
-                  data-testid="preview-fullscreen-btn"
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-semibold rounded-xl bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border border-slate-200/80 dark:border-white/15 text-[#0f172a] dark:text-[#f8fafc] hover:border-cyan-500/60 dark:hover:border-cyan-400/60 shadow-xs whitespace-nowrap cursor-pointer transition-all"
-                >
-                  <Maximize2 className="w-3 h-3 text-cyan-600 dark:text-cyan-400" aria-hidden="true" />
-                  <span className="hidden sm:inline">Vollbild</span>
-                </button>
-              </div>
-            </div>
-
             <DemoPreview
               activeIds={activeIds}
               colorFocus={colorFocus}
               templateId={templateId}
               deviceMode={isSimple ? 'desktop' : deviceMode}
               appearance={previewAppearance}
-              aiCreations={aiCreations}
-              useCustomLayout={useCustomLayout}
-              useFreeCanvas={useFreeCanvas}
+              aiCreations={effectiveAiCreations}
+              useCustomLayout={effectiveUseCustomLayout}
+              useFreeCanvas={effectiveUseFreeCanvas}
               onUpdateFreeCanvas={handleUpdateFreeCanvas}
             />
           </div>
@@ -1312,7 +1292,6 @@ export default function App() {
         >
           <MixerSidebar
             mode={mode}
-            onSwitchMode={handleSelectMode}
             activeIds={activeIds}
             onToggleBlock={toggleBlock}
             colorFocus={colorFocus}
@@ -1320,7 +1299,7 @@ export default function App() {
             aiCreations={aiCreations}
             aiFreedomSettings={aiFreedomSettings}
             previewAppearance={previewAppearance}
-            useFreeCanvas={useFreeCanvas}
+            useFreeCanvas={effectiveUseFreeCanvas}
             onSelectFreeCanvas={(canvasId) => {
               setAiCreations((prev) => ({ ...prev, activeCanvasId: canvasId }));
               setUseFreeCanvas(true);
@@ -1412,13 +1391,8 @@ export default function App() {
         onClose={() => {
           setSettingsOpen(false);
           setSettingsFocusSection(null);
+          setContinueToAssistantAfterSettings(false);
         }}
-        appearance={shellAppearance}
-        onChangeAppearance={handleSetShellAppearance}
-        previewAppearance={previewAppearance}
-        onChangePreviewAppearance={handleSetPreviewAppearance}
-        mode={mode}
-        onSelectMode={handleSelectMode}
         userApiKey={userApiKey}
         onSaveUserApiKey={handleSaveUserApiKey}
         onClearUserApiKey={handleClearUserApiKey}
@@ -1433,12 +1407,19 @@ export default function App() {
           images: aiCreations.webImages.length,
           hasTheme: Boolean(aiCreations.customTheme),
         }}
-        onClearAiCreations={handleClearAiCreations}
         onReplayPromo={() => {
           setSettingsOpen(false);
           setSettingsFocusSection(null);
+          setContinueToAssistantAfterSettings(false);
           setPromoEnforceLock(false);
           setPromoOpen(true);
+        }}
+        fullScopeOnboarding={continueToAssistantAfterSettings}
+        onContinueToAssistant={() => {
+          setContinueToAssistantAfterSettings(false);
+          setSettingsOpen(false);
+          setSettingsFocusSection(null);
+          setAssistantOpen(true);
         }}
       />
 
@@ -1457,9 +1438,9 @@ export default function App() {
             templateId={templateId}
             deviceMode="desktop"
             appearance={previewAppearance}
-            aiCreations={aiCreations}
-            useCustomLayout={useCustomLayout}
-            useFreeCanvas={useFreeCanvas}
+            aiCreations={effectiveAiCreations}
+            useCustomLayout={effectiveUseCustomLayout}
+            useFreeCanvas={effectiveUseFreeCanvas}
             onUpdateFreeCanvas={handleUpdateFreeCanvas}
             fullscreen
           />
@@ -1542,12 +1523,7 @@ export default function App() {
         apiKeyChecked={apiKeyChecked}
         onOpenApiKeySettings={handleOpenApiKeySettings}
         freedomSettings={aiFreedomSettings}
-        onToggleFullFreedom={() =>
-          setAiFreedomSettings((prev) => ({
-            ...prev,
-            allowFullCanvas: !prev.allowFullCanvas,
-          }))
-        }
+        onOpenFreedomSettings={handleOpenFreedomSettings}
         activeFreeCanvas={activeFreeCanvasObj}
         aiCreationsSummary={aiCreationsSummaryText}
         variant={previewFullscreen ? 'drawer' : 'modal'}
@@ -1577,6 +1553,23 @@ export default function App() {
             handleSelectMode(mode);
           }
           setAssistantOpen(true);
+        }}
+        onStartFullScope={() => {
+          setAiFreedomSettings({
+            allowFullCanvas: true,
+            allowCustomLook: true,
+            allowWebImages: true,
+            allowCustomBlocks: true,
+            persistLocally: true,
+          });
+          markPromoSeen();
+          setPromoOpen(false);
+          if (showModeChooser) {
+            handleSelectMode(mode);
+          }
+          setContinueToAssistantAfterSettings(true);
+          setSettingsFocusSection('api-key');
+          setSettingsOpen(true);
         }}
       />
     </div>

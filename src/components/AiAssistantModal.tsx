@@ -2,11 +2,13 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
+  Check,
   Eye,
   GripVertical,
   KeyRound,
   Lightbulb,
   Loader2,
+  Mic,
   Send,
   Settings,
   Sparkles,
@@ -38,6 +40,11 @@ import {
 } from '../utils/aiRecommend';
 import { captureCompactPreviewJpeg } from '../utils/exportImages';
 import {
+  formatRecordingDuration,
+  pickSupportedAudioMimeType,
+  transcribeAudioPrompt,
+} from '../utils/voiceInput';
+import {
   clampPointToViewport,
   FloatingPoint,
   FULLSCREEN_AI_DRAWER_POS_KEY,
@@ -68,7 +75,7 @@ interface AiAssistantModalProps {
   apiKeyChecked: boolean;
   onOpenApiKeySettings: () => void;
   freedomSettings: AiFreedomSettings;
-  onToggleFullFreedom?: () => void;
+  onOpenFreedomSettings?: () => void;
   activeFreeCanvas?: AiFreeCanvas | null;
   aiCreationsSummary: string;
   variant?: 'modal' | 'drawer';
@@ -161,7 +168,7 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
   apiKeyChecked,
   onOpenApiKeySettings,
   freedomSettings,
-  onToggleFullFreedom,
+  onOpenFreedomSettings,
   activeFreeCanvas = null,
   aiCreationsSummary,
   variant = 'modal',
@@ -178,6 +185,14 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
     loadFloatingPos(FULLSCREEN_AI_DRAWER_POS_KEY),
   );
   const [isDraggingDrawer, setIsDraggingDrawer] = useState(false);
+  const [voiceState, setVoiceState] = useState<'idle' | 'recording' | 'transcribing'>('idle');
+  const [recordingSeconds, setRecordingSeconds] = useState(0);
+  const [voiceError, setVoiceError] = useState('');
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+  const cancelVoiceRef = useRef(false);
+  const recordTimerRef = useRef<number | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const drawerWrapRef = useRef<HTMLDivElement | null>(null);
   const drawerDragRef = useRef<{
@@ -207,6 +222,139 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
   }, [open, messages, loading]);
+
+  const releaseVoiceResources = () => {
+    if (recordTimerRef.current !== null) {
+      window.clearInterval(recordTimerRef.current);
+      recordTimerRef.current = null;
+    }
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getTracks().forEach((track) => track.stop());
+      mediaStreamRef.current = null;
+    }
+    mediaRecorderRef.current = null;
+    audioChunksRef.current = [];
+  };
+
+  useEffect(() => {
+    if (!open && voiceState === 'recording') {
+      cancelVoiceRef.current = true;
+      try {
+        mediaRecorderRef.current?.stop();
+      } catch {
+        // bereits gestoppt
+      }
+      releaseVoiceResources();
+      setVoiceState('idle');
+      setRecordingSeconds(0);
+    }
+  }, [open, voiceState]);
+
+  useEffect(() => {
+    return () => {
+      cancelVoiceRef.current = true;
+      try {
+        mediaRecorderRef.current?.stop();
+      } catch {
+        // bereits gestoppt
+      }
+      releaseVoiceResources();
+    };
+  }, []);
+
+  const handleStartVoice = async () => {
+    setVoiceError('');
+    if (loading || voiceState !== 'idle') return;
+    if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+      setVoiceError('Dein Browser unterstützt keine Mikrofon-Aufnahme.');
+      return;
+    }
+    if (typeof MediaRecorder === 'undefined') {
+      setVoiceError('Dein Browser unterstützt die Audio-Aufnahme (MediaRecorder) nicht.');
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const preferredMime = pickSupportedAudioMimeType();
+      const recorder = preferredMime
+        ? new MediaRecorder(stream, { mimeType: preferredMime })
+        : new MediaRecorder(stream);
+
+      mediaStreamRef.current = stream;
+      mediaRecorderRef.current = recorder;
+      audioChunksRef.current = [];
+      cancelVoiceRef.current = false;
+
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) {
+          audioChunksRef.current.push(ev.data);
+        }
+      };
+
+      recorder.onstop = async () => {
+        const wasCancelled = cancelVoiceRef.current;
+        const mime = recorder.mimeType || preferredMime || 'audio/webm';
+        const chunks = audioChunksRef.current.slice();
+        releaseVoiceResources();
+
+        if (wasCancelled || chunks.length === 0) {
+          setVoiceState('idle');
+          setRecordingSeconds(0);
+          return;
+        }
+
+        const audioBlob = new Blob(chunks, { type: mime });
+        setVoiceState('transcribing');
+        setRecordingSeconds(0);
+
+        const result = await transcribeAudioPrompt({
+          blob: audioBlob,
+          userApiKey,
+        });
+
+        setVoiceState('idle');
+        if (!result.ok) {
+          setVoiceError(result.error);
+          return;
+        }
+
+        setInput((prev) => {
+          const base = prev.trim();
+          return base ? `${base} ${result.text}` : result.text;
+        });
+      };
+
+      recorder.start();
+      setRecordingSeconds(0);
+      setVoiceState('recording');
+      recordTimerRef.current = window.setInterval(() => {
+        setRecordingSeconds((sec) => sec + 1);
+      }, 1000);
+    } catch (err) {
+      releaseVoiceResources();
+      setVoiceState('idle');
+      const isDenied =
+        err instanceof DOMException &&
+        (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError');
+      setVoiceError(
+        isDenied
+          ? 'Mikrofon-Zugriff wurde abgelehnt. Bitte erlaube das Mikrofon im Browser.'
+          : 'Mikrofon konnte nicht gestartet werden.',
+      );
+    }
+  };
+
+  const handleStopVoice = (cancel: boolean) => {
+    cancelVoiceRef.current = cancel;
+    try {
+      mediaRecorderRef.current?.stop();
+    } catch {
+      releaseVoiceResources();
+      setVoiceState('idle');
+      setRecordingSeconds(0);
+    }
+  };
 
   useEffect(() => {
     if (!loading) {
@@ -972,34 +1120,94 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
           )}
         </div>
 
-        {/* Eingabezeile + Schnellschalter für Komplette Freiheit */}
+        {/* Eingabezeile + kompakter Hinweis auf die zentrale Freiheit-Einstellung */}
         <div className="border-t border-slate-200/80 dark:border-white/10 bg-slate-50/75 dark:bg-slate-950/45">
-          {onToggleFullFreedom && (
-            <div className="px-3.5 sm:px-4 pt-2 flex flex-wrap items-center justify-between gap-2 text-[10.5px]">
-              <button
-                type="button"
-                onClick={onToggleFullFreedom}
-                data-testid="assistant-full-freedom-toggle"
-                aria-pressed={freedomSettings.allowFullCanvas}
-                className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border font-semibold transition-colors cursor-pointer ${
-                  freedomSettings.allowFullCanvas
-                    ? 'bg-fuchsia-500/15 border-fuchsia-500/40 text-fuchsia-700 dark:text-fuchsia-300'
-                    : 'bg-slate-200/70 dark:bg-slate-800/70 border-slate-300/70 dark:border-white/15 text-slate-600 dark:text-slate-300'
-                }`}
-              >
-                <Sparkles className="w-3 h-3 shrink-0" aria-hidden="true" />
+          {(onOpenFreedomSettings || activeFreeCanvas) && (
+            <div className="px-3.5 sm:px-4 pt-2 flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-slate-500 dark:text-[#94a3b8]">
+              <span className="inline-flex items-center gap-1.5">
+                <Sparkles className="w-3 h-3 text-fuchsia-500 shrink-0" aria-hidden="true" />
                 <span>
-                  Komplette Freiheit (HTML/CSS/JS):{' '}
-                  {freedomSettings.allowFullCanvas ? 'AN' : 'AUS'}
+                  Voll-Freiheit:{' '}
+                  <strong className={freedomSettings.allowFullCanvas ? 'text-fuchsia-700 dark:text-fuchsia-300' : 'text-slate-600 dark:text-slate-300'}>
+                    {freedomSettings.allowFullCanvas ? 'AN' : 'AUS'}
+                  </strong>
                 </span>
-              </button>
+                {onOpenFreedomSettings && (
+                  <button
+                    type="button"
+                    onClick={onOpenFreedomSettings}
+                    data-testid="assistant-goto-freedom-settings-btn"
+                    className="underline hover:text-cyan-600 dark:hover:text-cyan-400 cursor-pointer"
+                  >
+                    in Einstellungen ändern
+                  </button>
+                )}
+              </span>
               {activeFreeCanvas && (
-                <span className="text-slate-500 dark:text-[#94a3b8] truncate">
+                <span className="truncate">
                   Bearbeitet: <strong className="text-slate-700 dark:text-slate-200">{activeFreeCanvas.tabLabel}</strong>
                 </span>
               )}
             </div>
           )}
+          {/* Statusleiste für Spracheingabe (Aufnahme / Bereinigung ohne Füllwörter) */}
+          {voiceState === 'recording' && (
+            <div
+              data-testid="voice-recording-bar"
+              className="mx-3.5 sm:mx-4 mt-2 px-3 py-2 rounded-xl border border-rose-500/40 bg-rose-500/10 flex items-center justify-between gap-2 text-xs"
+            >
+              <span className="inline-flex items-center gap-2 text-rose-700 dark:text-rose-200 font-semibold min-w-0">
+                <span className="w-2.5 h-2.5 rounded-full bg-rose-500 animate-pulse shrink-0" aria-hidden="true" />
+                <span className="truncate">Aufnahme läuft · {formatRecordingDuration(recordingSeconds)}</span>
+              </span>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => handleStopVoice(true)}
+                  className="px-2 py-1 rounded-lg text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer"
+                >
+                  Abbrechen
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleStopVoice(false)}
+                  data-testid="voice-finish-btn"
+                  className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-rose-600 hover:bg-rose-700 text-white inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                  Fertig
+                </button>
+              </div>
+            </div>
+          )}
+
+          {voiceState === 'transcribing' && (
+            <div
+              data-testid="voice-transcribing-bar"
+              className="mx-3.5 sm:mx-4 mt-2 px-3 py-2 rounded-xl border border-cyan-500/35 bg-cyan-500/10 flex items-center gap-2 text-xs text-cyan-800 dark:text-cyan-200 font-medium"
+            >
+              <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" aria-hidden="true" />
+              <span>Sprache wird erkannt &amp; Füllwörter („äh“, „ähm“) werden bereinigt …</span>
+            </div>
+          )}
+
+          {voiceError && voiceState === 'idle' && (
+            <div
+              role="alert"
+              className="mx-3.5 sm:mx-4 mt-2 px-3 py-1.5 rounded-xl border border-amber-500/35 bg-amber-500/10 flex items-center justify-between gap-2 text-[11px] text-amber-800 dark:text-amber-200"
+            >
+              <span className="truncate">{voiceError}</span>
+              <button
+                type="button"
+                onClick={() => setVoiceError('')}
+                aria-label="Hinweis schließen"
+                className="p-0.5 hover:bg-black/10 dark:hover:bg-white/10 rounded cursor-pointer shrink-0"
+              >
+                <X className="w-3 h-3" aria-hidden="true" />
+              </button>
+            </div>
+          )}
+
           <form
             onSubmit={handleSubmit}
             className="px-3.5 sm:px-4 py-2.5 sm:py-3 flex items-center gap-1.5 sm:gap-2"
@@ -1014,13 +1222,44 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
                 : 'z. B. Cozy Café mit Dampf-Animation, Kreidetafel & Kaffee-Stickern …'
             }
             aria-label="Design-Wunsch eingeben"
-            disabled={loading}
+            disabled={loading || voiceState === 'transcribing'}
             className="min-w-0 flex-1 h-10 px-3 sm:px-3.5 text-xs rounded-xl border border-slate-200/90 dark:border-white/15 bg-white/90 dark:bg-slate-900/90 text-[#0f172a] dark:text-[#f8fafc] placeholder:text-slate-400 dark:placeholder:text-[#94a3b8] focus:border-cyan-500 dark:focus:border-cyan-400 outline-none transition-colors disabled:opacity-60"
           />
           <button
             type="button"
+            onClick={() => {
+              if (voiceState === 'recording') {
+                handleStopVoice(false);
+              } else {
+                void handleStartVoice();
+              }
+            }}
+            disabled={loading || voiceState === 'transcribing'}
+            data-testid="assistant-voice-btn"
+            aria-label={voiceState === 'recording' ? 'Aufnahme beenden und bereinigten Text einfügen' : 'Spracheingabe starten (ohne äh/ähm)'}
+            title={
+              voiceState === 'recording'
+                ? 'Klicken zum Beenden & Einfügen'
+                : 'Spracheingabe: Erst sprechen, danach wird der bereinigte Text eingefügt'
+            }
+            className={`h-10 w-10 rounded-xl border inline-flex items-center justify-center shrink-0 transition-all cursor-pointer disabled:opacity-45 disabled:pointer-events-none ${
+              voiceState === 'recording'
+                ? 'bg-rose-600 border-rose-500 text-white shadow-[0_0_16px_rgba(225,29,72,0.5)]'
+                : 'border-slate-200/90 dark:border-white/15 bg-white/85 dark:bg-slate-900/80 text-slate-700 dark:text-slate-200 hover:border-cyan-500/60 dark:hover:border-cyan-400/60 hover:text-cyan-600 dark:hover:text-cyan-300'
+            }`}
+          >
+            {voiceState === 'transcribing' ? (
+              <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+            ) : voiceState === 'recording' ? (
+              <Check className="w-4 h-4" aria-hidden="true" />
+            ) : (
+              <Mic className="w-4 h-4" aria-hidden="true" />
+            )}
+          </button>
+          <button
+            type="button"
             onClick={() => submitPrompt(input, 'refine')}
-            disabled={loading || !input.trim()}
+            disabled={loading || !input.trim() || voiceState !== 'idle'}
             data-testid="assistant-refine-btn"
             aria-label="Verbessern: Entwurf erstellen und mit Vorschaubild automatisch verfeinern"
             title="Verbessern (sendet Entwurf + zweites Vorschaubild zur automatischen Verfeinerung)"
@@ -1031,7 +1270,7 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
           </button>
           <button
             type="submit"
-            disabled={loading || !input.trim()}
+            disabled={loading || !input.trim() || voiceState !== 'idle'}
             data-testid="assistant-send-btn"
             aria-label="Mix bauen"
             className={`sm-rgb-btn-primary h-10 ${isDrawer ? 'w-10 px-0 justify-center' : 'px-3 sm:px-4'} rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0 disabled:opacity-45 disabled:pointer-events-none`}

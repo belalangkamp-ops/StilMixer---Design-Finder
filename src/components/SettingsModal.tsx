@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  ArrowRight,
   Check,
   Code2,
   ExternalLink,
@@ -8,19 +9,14 @@ import {
   HardDrive,
   Image as ImageIcon,
   KeyRound,
-  Moon,
   PlayCircle,
   Puzzle,
   Settings,
   Sparkles,
-  Sun,
   Trash2,
   X,
 } from 'lucide-react';
-import { STYLE_BLOCKS } from '../data/blocks';
-import { MEDIUM_MODE_IDS } from '../data/mediumMode';
-import { SIMPLE_MODE_IDS } from '../data/simpleMode';
-import { AiFreedomSettings, AppearanceMode, ExperienceMode } from '../types/style';
+import { AiFreedomSettings } from '../types/style';
 import { maskApiKeyPreview } from '../utils/aiRecommend';
 
 export const DEPLOY_WORKFLOW_URL =
@@ -31,12 +27,6 @@ const GOOGLE_AI_STUDIO_KEY_URL = 'https://aistudio.google.com/apikey';
 interface SettingsModalProps {
   open: boolean;
   onClose: () => void;
-  appearance: AppearanceMode;
-  onChangeAppearance: (next: AppearanceMode) => void;
-  previewAppearance: AppearanceMode;
-  onChangePreviewAppearance: (next: AppearanceMode) => void;
-  mode: ExperienceMode;
-  onSelectMode: (next: ExperienceMode) => void;
   userApiKey: string;
   onSaveUserApiKey: (nextKey: string) => void;
   onClearUserApiKey: () => void;
@@ -45,26 +35,21 @@ interface SettingsModalProps {
   aiFreedomSettings: AiFreedomSettings;
   onChangeAiFreedomSettings: (next: AiFreedomSettings) => void;
   aiCreationsSummary: { canvases: number; layouts: number; blocks: number; images: number; hasTheme: boolean };
-  onClearAiCreations: () => void;
   onReplayPromo?: () => void;
+  fullScopeOnboarding?: boolean;
+  onContinueToAssistant?: () => void;
 }
 
 /**
- * Einstellungs-Dialog im RGB-Cockpit-Look:
- * - App-Oberfläche (Seitenleiste & Rahmen) + Demo-Webseite (Vorschau) getrennt
- * - Ansichtsmodus (Einfach / Mittel / Erweitert)
+ * Einstellungs-Dialog im RGB-Cockpit-Look (ohne doppelte Schalter aus Header/Vorschau/Seitenleiste):
  * - Eigener Gemini API-Key (lokal im Browser gespeichert, damit der KI-Assistent auch auf GitHub Pages läuft)
+ * - KI-Kreativ-Freiheit (alle 5 Schalter zentral an einer Stelle)
+ * - KI-Intro-Video erneut abspielen
  * - Updates & Deploy-Status mit Live-Workflow-Nummer und direktem GitHub-Actions-Link
  */
 export const SettingsModal: React.FC<SettingsModalProps> = ({
   open,
   onClose,
-  appearance,
-  onChangeAppearance,
-  previewAppearance,
-  onChangePreviewAppearance,
-  mode,
-  onSelectMode,
   userApiKey,
   onSaveUserApiKey,
   onClearUserApiKey,
@@ -73,8 +58,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   aiFreedomSettings,
   onChangeAiFreedomSettings,
   aiCreationsSummary,
-  onClearAiCreations,
   onReplayPromo,
+  fullScopeOnboarding = false,
+  onContinueToAssistant,
 }) => {
   const [keyDraft, setKeyDraft] = useState(userApiKey);
   const [showKey, setShowKey] = useState(false);
@@ -125,8 +111,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   if (!open) return null;
 
-  const isDark = appearance === 'dark';
-  const isPreviewDark = previewAppearance === 'dark';
   const appVersionLabel = `Version: #${import.meta.env.VITE_APP_VERSION || 'lokal'}`;
   const trimmedDraft = keyDraft.trim();
   const hasUserKey = userApiKey.trim().length > 0;
@@ -171,7 +155,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 Einstellungen
               </h2>
               <p className="text-xs text-slate-600 dark:text-[#94a3b8] mt-0.5">
-                Darstellung, Arbeitsmodus, API-Key und Deploy-Status im Überblick.
+                API-Key, KI-Kreativ-Freiheit, Intro-Video und Deploy-Status an einer Stelle.
               </p>
             </div>
           </div>
@@ -187,141 +171,29 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
         {/* Einstellungszeilen */}
         <div className="flex-1 overflow-y-auto p-5 divide-y divide-slate-200/80 dark:divide-white/10 sm-scroll">
-          {/* Darstellung App-Oberfläche */}
-          <div className="pb-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-            <div className="min-w-0">
-              <h3 className="text-sm font-semibold text-[#0f172a] dark:text-[#f8fafc]">
-                App-Oberfläche (Seitenleiste)
-              </h3>
-              <p className="text-xs text-slate-600 dark:text-[#94a3b8] mt-0.5">
-                Schaltet nur Seitenleiste und App-Rahmen um – bleibt beim Würfeln unverändert.
-              </p>
-            </div>
+          {fullScopeOnboarding && (
             <div
-              className="inline-flex items-center self-start sm:self-center bg-slate-100/90 dark:bg-slate-800/75 p-0.5 rounded-xl border border-slate-200/80 dark:border-white/10 shrink-0"
-              role="group"
-              aria-label="App-Oberfläche in Einstellungen"
+              role="status"
+              data-testid="settings-full-scope-onboarding-banner"
+              className="mb-4 p-3.5 rounded-xl bg-gradient-to-r from-fuchsia-500/12 via-violet-500/12 to-cyan-500/12 border border-fuchsia-500/35 dark:border-fuchsia-400/35 text-xs text-slate-800 dark:text-slate-100 flex items-start gap-2.5"
             >
-              <button
-                type="button"
-                onClick={() => onChangeAppearance('light')}
-                aria-pressed={!isDark}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
-                  !isDark
-                    ? 'bg-white text-[#0f172a] shadow-xs ring-1 ring-slate-200/80'
-                    : 'text-[#94a3b8] hover:text-[#f8fafc]'
-                }`}
-              >
-                <Sun className={`w-3.5 h-3.5 ${!isDark ? 'text-amber-500' : ''}`} aria-hidden="true" />
-                Hell
-              </button>
-              <button
-                type="button"
-                onClick={() => onChangeAppearance('dark')}
-                aria-pressed={isDark}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
-                  isDark
-                    ? 'bg-slate-950/90 text-[#f8fafc] shadow-[0_0_12px_rgba(6,182,212,0.28)] ring-1 ring-white/15'
-                    : 'text-slate-600 hover:text-[#0f172a]'
-                }`}
-              >
-                <Moon className={`w-3.5 h-3.5 ${isDark ? 'text-cyan-400' : ''}`} aria-hidden="true" />
-                Dunkel
-              </button>
+              <Sparkles className="w-4 h-4 text-fuchsia-600 dark:text-fuchsia-300 shrink-0 mt-0.5" aria-hidden="true" />
+              <div className="space-y-0.5 leading-relaxed">
+                <p className="font-semibold text-[#0f172a] dark:text-white">
+                  Alle KI-Freiheiten wurden automatisch aktiviert!
+                </p>
+                <p className="text-slate-600 dark:text-slate-300">
+                  Trage hier deinen Gemini API-Key ein (oder prüfe ihn) — danach geht es direkt weiter zum KI-Assistenten.
+                </p>
+              </div>
             </div>
-          </div>
-
-          {/* Darstellung Demo-Webseite */}
-          <div className="py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-            <div className="min-w-0">
-              <h3 className="text-sm font-semibold text-[#0f172a] dark:text-[#f8fafc]">
-                Demo-Webseite (Vorschau)
-              </h3>
-              <p className="text-xs text-slate-600 dark:text-[#94a3b8] mt-0.5">
-                Schaltet nur die erzeugte Beispiel-Webseite um – wird bei „Überrasch mich“ mitgewürfelt.
-              </p>
-            </div>
-            <div
-              className="inline-flex items-center self-start sm:self-center bg-slate-100/90 dark:bg-slate-800/75 p-0.5 rounded-xl border border-slate-200/80 dark:border-white/10 shrink-0"
-              role="group"
-              aria-label="Demo-Webseite in Einstellungen"
-            >
-              <button
-                type="button"
-                onClick={() => onChangePreviewAppearance('light')}
-                aria-pressed={!isPreviewDark}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
-                  !isPreviewDark
-                    ? 'bg-white text-[#0f172a] shadow-xs ring-1 ring-slate-200/80'
-                    : 'text-[#94a3b8] hover:text-[#f8fafc]'
-                }`}
-              >
-                <Sun className={`w-3.5 h-3.5 ${!isPreviewDark ? 'text-amber-500' : ''}`} aria-hidden="true" />
-                Hell
-              </button>
-              <button
-                type="button"
-                onClick={() => onChangePreviewAppearance('dark')}
-                aria-pressed={isPreviewDark}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
-                  isPreviewDark
-                    ? 'bg-slate-950/90 text-[#f8fafc] shadow-[0_0_12px_rgba(6,182,212,0.28)] ring-1 ring-white/15'
-                    : 'text-slate-600 hover:text-[#0f172a]'
-                }`}
-              >
-                <Moon className={`w-3.5 h-3.5 ${isPreviewDark ? 'text-cyan-400' : ''}`} aria-hidden="true" />
-                Dunkel
-              </button>
-            </div>
-          </div>
-
-          {/* Ansichtsmodus */}
-          <div className="py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-            <div className="min-w-0">
-              <h3 className="text-sm font-semibold text-[#0f172a] dark:text-[#f8fafc]">
-                Arbeitsmodus
-              </h3>
-              <p className="text-xs text-slate-600 dark:text-[#94a3b8] mt-0.5">
-                Einfach ({SIMPLE_MODE_IDS.length}), Mittel ({MEDIUM_MODE_IDS.length}) oder alle {STYLE_BLOCKS.length} Bausteine.
-              </p>
-            </div>
-            <div
-              className="inline-flex items-center self-start sm:self-center bg-slate-100/90 dark:bg-slate-800/75 p-0.5 rounded-xl border border-slate-200/80 dark:border-white/10 shrink-0"
-              role="group"
-              aria-label="Arbeitsmodus in Einstellungen"
-            >
-              {(
-                [
-                  { id: 'simple', label: 'Einfach' },
-                  { id: 'medium', label: 'Mittel' },
-                  { id: 'advanced', label: 'Erweitert' },
-                ] as { id: ExperienceMode; label: string }[]
-              ).map(({ id, label }) => {
-                const active = mode === id;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => onSelectMode(id)}
-                    aria-pressed={active}
-                    className={`px-2.5 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer whitespace-nowrap ${
-                      active
-                        ? 'sm-rgb-btn-primary'
-                        : 'text-slate-600 dark:text-[#94a3b8] hover:text-[#0f172a] dark:hover:text-[#f8fafc]'
-                    }`}
-                  >
-                    {label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+          )}
 
           {/* Eigener Gemini API-Key (für GitHub Pages & eigene Nutzung) */}
           <div
             ref={apiKeyRowRef}
             data-testid="settings-api-key-section"
-            className={`py-4 -mx-2 px-2 rounded-xl transition-all ${
+            className={`pb-4 -mx-2 px-2 rounded-xl transition-all ${
               highlightApiKey
                 ? 'bg-cyan-500/10 ring-2 ring-cyan-500/60 dark:ring-cyan-400/60'
                 : ''
@@ -445,33 +317,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             className="py-4 space-y-3"
             data-testid="settings-ai-freedom-section"
           >
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <Sparkles className="w-4 h-4 text-violet-600 dark:text-violet-400 shrink-0" aria-hidden="true" />
-                  <h3 className="text-sm font-semibold text-[#0f172a] dark:text-[#f8fafc]">
-                    KI-Kreativ-Freiheit
-                  </h3>
-                </div>
-                <p className="text-xs text-slate-600 dark:text-[#94a3b8] mt-0.5 leading-relaxed">
-                  Steuere, wie viel die KI außerhalb der fertigen Bausteine frei gestalten, programmieren, laden und lokal speichern darf.
-                </p>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-violet-600 dark:text-violet-400 shrink-0" aria-hidden="true" />
+                <h3 className="text-sm font-semibold text-[#0f172a] dark:text-[#f8fafc]">
+                  KI-Kreativ-Freiheit
+                </h3>
               </div>
-              {(aiCreationsSummary.canvases > 0 ||
-                aiCreationsSummary.hasTheme ||
-                aiCreationsSummary.layouts > 0 ||
-                aiCreationsSummary.blocks > 0 ||
-                aiCreationsSummary.images > 0) && (
-                <button
-                  type="button"
-                  onClick={onClearAiCreations}
-                  data-testid="settings-clear-ai-creations-btn"
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold rounded-lg border border-rose-500/30 bg-rose-500/10 text-rose-600 dark:text-rose-400 hover:bg-rose-500/20 cursor-pointer transition-colors whitespace-nowrap shrink-0"
-                >
-                  <Trash2 className="w-3 h-3" aria-hidden="true" />
-                  KI-Kreationen leeren
-                </button>
-              )}
+              <p className="text-xs text-slate-600 dark:text-[#94a3b8] mt-0.5 leading-relaxed">
+                Steuere, wie viel die KI außerhalb der fertigen Bausteine frei gestalten, programmieren, laden und lokal speichern darf.
+              </p>
             </div>
 
             <div className="space-y-2">
@@ -617,7 +472,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         {/* Fußzeile */}
-        <div className="px-5 py-3.5 border-t border-slate-200/80 dark:border-white/10 bg-slate-50/75 dark:bg-slate-950/45 flex items-center justify-end">
+        <div className="px-5 py-3.5 border-t border-slate-200/80 dark:border-white/10 bg-slate-50/75 dark:bg-slate-950/45 flex items-center justify-end gap-2">
           <button
             type="button"
             onClick={onClose}
@@ -625,6 +480,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           >
             Schließen
           </button>
+          {fullScopeOnboarding && onContinueToAssistant && (
+            <button
+              type="button"
+              onClick={onContinueToAssistant}
+              data-testid="settings-continue-to-ai-btn"
+              className="sm-ai-hero-btn px-4 py-2 text-xs font-bold rounded-xl inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Sparkles className="w-3.5 h-3.5 sm-ai-sparkle" aria-hidden="true" />
+              <span>Weiter zum KI-Assistent</span>
+              <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+          )}
         </div>
       </div>
     </div>

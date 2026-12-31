@@ -3,12 +3,15 @@ import test from 'node:test';
 import {
   canSkipPromo,
   clampPromoTime,
+  DEFAULT_PROMO_SOUND_ON,
   getActivePromoSceneIndex,
   getMaxAllowedSeekMs,
+  getPromoSceneNarration,
   getSceneLocalProgress,
   getSkipCountdownSeconds,
   hasSeenPromo,
   markPromoSeen,
+  pickPreferredGermanVoice,
   PROMO_SCENES,
   PROMO_SKIP_LOCK_MS,
   PROMO_STORAGE_KEY,
@@ -73,4 +76,26 @@ test('promo seen flag persists cleanly via storage interface', () => {
   markPromoSeen(mockStorage);
   assert.equal(map.get(PROMO_STORAGE_KEY), '1');
   assert.equal(hasSeenPromo(mockStorage), true);
+});
+
+test('promo audio defaults to on and provides German narration for every scene', () => {
+  assert.equal(DEFAULT_PROMO_SOUND_ON, true);
+  for (const scene of PROMO_SCENES) {
+    const narration = getPromoSceneNarration(scene.id);
+    assert.ok(narration.length >= 25, `Narration too short for scene ${scene.id}`);
+  }
+  assert.ok(getPromoSceneNarration('cta').includes('komplettem Umfang'));
+});
+
+test('pickPreferredGermanVoice prefers natural German voices and handles missing voices', () => {
+  assert.equal(pickPreferredGermanVoice([]), null);
+  assert.equal(pickPreferredGermanVoice([{ name: 'Alex', lang: 'en-US' }]), null);
+
+  const voices = [
+    { name: 'English Voice', lang: 'en-US' },
+    { name: 'Standard DE', lang: 'de-AT' },
+    { name: 'Fallback DE-DE', lang: 'de-DE' },
+    { name: 'Microsoft Katja Online (Natural) - German', lang: 'de-DE' },
+  ];
+  assert.equal(pickPreferredGermanVoice(voices)?.name, 'Microsoft Katja Online (Natural) - German');
 });

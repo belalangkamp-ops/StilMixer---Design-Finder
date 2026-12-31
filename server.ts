@@ -11,12 +11,24 @@ import {
   sanitizeAiImageRequests,
   isSafeHttpsImageUrl,
 } from './src/utils/aiCreations';
+import {
+  cleanSpokenTranscriptLocal,
+  normalizeAudioMimeType,
+  VOICE_CLEANUP_SYSTEM_INSTRUCTION,
+} from './src/utils/voiceInput';
 
 const PORT = Number(process.env.PORT || 3000);
 const isProduction = process.env.NODE_ENV === 'production';
 
 const ai = new GoogleGenAI({
   apiKey: process.env.GEMINI_API_KEY,
+  httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+});
+
+// Pre-recorded audio transcription requires v1beta
+const audioAi = new GoogleGenAI({
+  apiKey: process.env.GEMINI_API_KEY,
+  apiVersion: 'v1beta',
   httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
 });
 
@@ -542,12 +554,93 @@ function sanitizePreviewImage(
 
 async function startServer() {
   const app = express();
-  app.use(express.json({ limit: '3mb' }));
+  app.use(express.json({ limit: '16mb' }));
 
   app.get('/api/ai/status', (_req, res) => {
     const apiKey = process.env.GEMINI_API_KEY?.trim();
     const hasServerKey = Boolean(apiKey && apiKey !== 'MY_GEMINI_API_KEY');
     return res.json({ hasServerKey });
+  });
+
+  app.post('/api/ai/transcribe', async (req, res) => {
+    try {
+      const apiKey = process.env.GEMINI_API_KEY?.trim();
+      if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+        return res.status(503).json({
+          code: 'MISSING_KEY',
+          error: 'Es ist aktuell kein Gemini API-Key hinterlegt. Bitte trage deinen eigenen API-Key in den Einstellungen ein.',
+        });
+      }
+
+      const body = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
+      const audioBase64 = typeof body.audioBase64 === 'string' ? body.audioBase64.trim() : '';
+      const rawMime = typeof body.mimeType === 'string' ? body.mimeType : 'audio/webm';
+      const mimeType = normalizeAudioMimeType(rawMime);
+
+      if (!audioBase64 || audioBase64.length > 14_000_000 || !BASE64_PATTERN.test(audioBase64)) {
+        return res.status(400).json({ error: 'Die Sprachaufnahme ist leer, fehlerhaft oder zu groß.' });
+      }
+
+      const transcription = await audioAi.interactions.create({
+        model: 'gemini-3.5-transcribe',
+        input: [
+          {
+            type: 'audio',
+            data: audioBase64,
+            mime_type: mimeType,
+          },
+          {
+            type: 'text',
+            text: 'Transkribiere diese deutsche Sprachaufnahme vollständig und genau.',
+          },
+        ],
+        store: false,
+      });
+
+      const rawText = (transcription.output_text ?? '').trim();
+      if (!rawText) {
+        return res.status(422).json({
+          error: 'Es wurde keine verständliche Sprache erkannt. Bitte versuche es noch einmal.',
+        });
+      }
+
+      let cleanedText = cleanSpokenTranscriptLocal(rawText);
+      try {
+        const cleanup = await ai.interactions.create({
+          model: 'gemini-helium',
+          input: rawText,
+          system_instruction: VOICE_CLEANUP_SYSTEM_INSTRUCTION,
+          generation_config: { thinking_level: 'minimal' },
+          store: false,
+        });
+        const candidate = (cleanup.output_text ?? '').trim();
+        if (candidate) {
+          cleanedText = candidate.replace(/^["„](.*)["“]$/s, '$1').trim();
+        }
+      } catch (cleanupErr) {
+        console.warn('[/api/ai/transcribe] cleanup fallback:', cleanupErr);
+      }
+
+      return res.json({ rawText, text: cleanedText });
+    } catch (err: unknown) {
+      console.error('[/api/ai/transcribe] error:', err);
+      const message = err instanceof Error ? err.message : 'Unbekannter Serverfehler';
+      if (/PERMISSION_DENIED|API_KEY_INVALID|403|401/i.test(message)) {
+        return res.status(403).json({
+          code: 'INVALID_KEY',
+          error: 'Der Gemini API-Key wurde abgelehnt oder ist ungültig. Bitte prüfe deinen Key in den Einstellungen.',
+        });
+      }
+      if (/RESOURCE_EXHAUSTED|429/i.test(message)) {
+        return res.status(429).json({
+          code: 'QUOTA',
+          error: 'Das Gemini-Kontingent ist vorübergehend erreicht. Bitte versuche es gleich noch einmal.',
+        });
+      }
+      return res.status(500).json({
+        error: `Die Spracheingabe konnte nicht verarbeitet werden: ${message}`,
+      });
+    }
   });
 
   app.get('/api/images/search', async (req, res) => {
