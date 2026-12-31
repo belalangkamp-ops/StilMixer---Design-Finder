@@ -277,13 +277,15 @@ export interface BacklogBlockItem extends MissingBlockProposal {
 }
 
 export interface AiFreedomSettings {
+  /** Erlaubt der KI komplette Freiheit mit freiem HTML, CSS, SVG, Animationen und interaktivem JS in einer sicheren Sandbox */
+  allowFullCanvas: boolean;
   /** Erlaubt der KI einen komplett eigenen Look (Farben, Fenster-Design, Schriften) und eigenen Seitenaufbau */
   allowCustomLook: boolean;
   /** Erlaubt der KI echte Bilder aus dem Netz einzufügen (Rahmen, Transparenz, Filter usw.) */
   allowWebImages: boolean;
   /** Erlaubt der KI fehlende Bausteine durch eigene KI-Bausteine zu ersetzen */
   allowCustomBlocks: boolean;
-  /** Speichert KI-Aufbauten, KI-Bausteine, KI-Looks und KI-Bilder lokal im Browser */
+  /** Speichert KI-Aufbauten, KI-Leinwände, KI-Bausteine, KI-Looks und KI-Bilder lokal im Browser */
   persistLocally: boolean;
 }
 
@@ -561,12 +563,35 @@ export interface AiCustomLayout {
   createdAt: number;
 }
 
+export interface AiFreeCanvas {
+  id: string;
+  /** Kurze Überschrift für den Tab bei den Aufbauarten, z. B. "Minecraft-Welt" */
+  tabLabel: string;
+  /** Vollständiger Titel des freien KI-Entwurfs */
+  title: string;
+  /** Kurze Zusammenfassung der Gestaltung & Funktionen */
+  summary: string;
+  /** Kompakte Feature-Badges (z. B. ["HTML+CSS", "Interaktiv", "SVG", "Animation"]) */
+  features: string[];
+  /** Komplett freies HTML-Body-Fragment für die isolierte Sandbox */
+  html: string;
+  /** Komplett freies CSS (inkl. Keyframes, Variablen, Media Queries) */
+  css: string;
+  /** Optionales interaktives Vanilla-JavaScript für die isolierte Sandbox */
+  js?: string;
+  /** Optionale Google Fonts (z. B. ["Silkscreen", "Orbitron"]) */
+  googleFonts?: string[];
+  createdAt: number;
+}
+
 export interface AiCreationsState {
   /** Ob der eigene KI-Look (Theme) aktuell auf der Demo-Webseite aktiv ist */
   themeEnabled: boolean;
   customTheme: AiCustomTheme | null;
   customLayouts: AiCustomLayout[];
   activeLayoutId: string | null;
+  freeCanvases: AiFreeCanvas[];
+  activeCanvasId: string | null;
   customBlocks: AiCustomBlock[];
   webImages: AiWebImage[];
   updatedAt: number;
@@ -587,10 +612,12 @@ export interface AiMixSuggestion {
   missingBlocks: MissingBlockProposal[];
   customTheme?: AiCustomTheme | null;
   customLayout?: AiCustomLayout | null;
+  freeCanvas?: AiFreeCanvas | null;
   customBlocks?: AiCustomBlock[];
   imageRequests?: AiImageRequest[];
   webImages?: AiWebImage[];
   useCustomLayout?: boolean;
+  useFreeCanvas?: boolean;
 }
 
 export type PreviewSnapshotMimeType = 'image/jpeg' | 'image/png' | 'image/webp';

@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import { DEMO_TEMPLATES } from '../data/templates';
 import {
   AiCreationsState,
+  AiFreeCanvas,
   AppearanceMode,
   ColorFocusState,
   DemoTemplateId,
@@ -17,6 +18,7 @@ import {
 } from '../utils/aiCreations';
 import { composeMixStyles } from '../utils/styleEngine';
 import { CustomAiLayoutRenderer } from './CustomAiLayoutRenderer';
+import { FreeAiCanvasRenderer } from './FreeAiCanvasRenderer';
 import { InteractiveFxLayer } from './InteractiveFxLayer';
 import { StickerLayer } from './StickerLayer';
 import { ClubLayout } from './demoLayouts/ClubLayout';
@@ -35,11 +37,14 @@ interface DemoPreviewProps {
   fullscreen?: boolean;
   aiCreations?: AiCreationsState;
   useCustomLayout?: boolean;
+  useFreeCanvas?: boolean;
+  onUpdateFreeCanvas?: (canvasId: string, patch: Partial<AiFreeCanvas>) => void;
 }
 
 /**
  * Realistische, interaktive Live-Demo-Webseite.
  * Unterstützt alle 4 Standard-Seitentypen, einen komplett freien KI-Aufbau,
+ * eine komplett freie KI-Leinwand (HTML/CSS/JS in sicherer Sandbox),
  * eigene KI-Looks (z. B. Minecraft, Retro-OS, Terminal) und Web-Bilder mit
  * Rahmen, Durchsichtigkeit, Weichzeichner, Pixel-Look u. v. m.
  */
@@ -53,13 +58,20 @@ export const DemoPreview: React.FC<DemoPreviewProps> = ({
   fullscreen = false,
   aiCreations,
   useCustomLayout = false,
+  useFreeCanvas = false,
+  onUpdateFreeCanvas,
 }) => {
   const previewRef = useRef<HTMLDivElement | null>(null);
   const template = DEMO_TEMPLATES[templateId];
   const composed = composeMixStyles(activeIds, colorFocus, undefined, appearance);
   const effectiveTheme = resolveEffectiveAiTheme(aiCreations);
+  const activeFreeCanvas =
+    useFreeCanvas && aiCreations?.freeCanvases?.length
+      ? aiCreations.freeCanvases.find((c) => c.id === aiCreations.activeCanvasId) ??
+        aiCreations.freeCanvases[0]
+      : null;
   const activeCustomLayout =
-    useCustomLayout && aiCreations?.customLayouts.length
+    !activeFreeCanvas && useCustomLayout && aiCreations?.customLayouts.length
       ? aiCreations.customLayouts.find((l) => l.id === aiCreations.activeLayoutId) ??
         aiCreations.customLayouts[0]
       : null;
@@ -147,6 +159,39 @@ export const DemoPreview: React.FC<DemoPreviewProps> = ({
         imageRendering: effectiveTheme.pixelated ? 'pixelated' : undefined,
       } as React.CSSProperties)
     : {};
+
+  if (activeFreeCanvas) {
+    return (
+      <div
+        className={`${frameWidthClass} transition-all duration-300`}
+        data-testid={compact ? 'demo-preview-compact' : fullscreen ? 'demo-preview-fullscreen' : 'demo-preview-frame'}
+        data-device={fullscreen ? 'desktop' : deviceMode}
+      >
+        <div
+          ref={previewRef}
+          className={
+            fullscreen
+              ? 'min-h-screen w-full overflow-hidden'
+              : `rounded-2xl border ${appearance === 'dark' ? 'border-white/15' : 'border-black/10'} shadow-sm overflow-hidden`
+          }
+          data-testid={compact ? undefined : 'demo-preview-canvas'}
+          data-template={`canvas:${activeFreeCanvas.id}`}
+          data-appearance={appearance}
+          data-active-count={activeIds.length}
+          data-ai-theme={activeFreeCanvas.title}
+        >
+          <FreeAiCanvasRenderer
+            canvas={activeFreeCanvas}
+            webImages={webImages}
+            appearance={appearance}
+            fullscreen={fullscreen}
+            compact={compact}
+            onUpdateCanvas={onUpdateFreeCanvas}
+          />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div

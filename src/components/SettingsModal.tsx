@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Check,
+  Code2,
   ExternalLink,
   Eye,
   EyeOff,
@@ -8,6 +9,7 @@ import {
   Image as ImageIcon,
   KeyRound,
   Moon,
+  PlayCircle,
   Puzzle,
   Settings,
   Sparkles,
@@ -39,11 +41,12 @@ interface SettingsModalProps {
   onSaveUserApiKey: (nextKey: string) => void;
   onClearUserApiKey: () => void;
   hasServerKey: boolean;
-  focusSection?: 'api-key' | null;
+  focusSection?: 'api-key' | 'ai-freedom' | null;
   aiFreedomSettings: AiFreedomSettings;
   onChangeAiFreedomSettings: (next: AiFreedomSettings) => void;
-  aiCreationsSummary: { layouts: number; blocks: number; images: number; hasTheme: boolean };
+  aiCreationsSummary: { canvases: number; layouts: number; blocks: number; images: number; hasTheme: boolean };
   onClearAiCreations: () => void;
+  onReplayPromo?: () => void;
 }
 
 /**
@@ -71,6 +74,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onChangeAiFreedomSettings,
   aiCreationsSummary,
   onClearAiCreations,
+  onReplayPromo,
 }) => {
   const [keyDraft, setKeyDraft] = useState(userApiKey);
   const [showKey, setShowKey] = useState(false);
@@ -78,6 +82,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [highlightApiKey, setHighlightApiKey] = useState(false);
   const apiKeyRowRef = useRef<HTMLDivElement | null>(null);
   const apiKeyInputRef = useRef<HTMLInputElement | null>(null);
+  const freedomRowRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (open) {
@@ -88,17 +93,25 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   }, [open, userApiKey]);
 
   useEffect(() => {
-    if (!open || focusSection !== 'api-key') return;
-    setHighlightApiKey(true);
-    const scrollTimer = window.setTimeout(() => {
-      apiKeyRowRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      apiKeyInputRef.current?.focus();
-    }, 60);
-    const clearTimer = window.setTimeout(() => setHighlightApiKey(false), 2400);
-    return () => {
-      window.clearTimeout(scrollTimer);
-      window.clearTimeout(clearTimer);
-    };
+    if (!open || !focusSection) return;
+    if (focusSection === 'api-key') {
+      setHighlightApiKey(true);
+      const scrollTimer = window.setTimeout(() => {
+        apiKeyRowRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        apiKeyInputRef.current?.focus();
+      }, 60);
+      const clearTimer = window.setTimeout(() => setHighlightApiKey(false), 2400);
+      return () => {
+        window.clearTimeout(scrollTimer);
+        window.clearTimeout(clearTimer);
+      };
+    }
+    if (focusSection === 'ai-freedom') {
+      const scrollTimer = window.setTimeout(() => {
+        freedomRowRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 60);
+      return () => window.clearTimeout(scrollTimer);
+    }
   }, [open, focusSection]);
 
   useEffect(() => {
@@ -427,7 +440,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
 
           {/* KI-Kreativ-Freiheit */}
-          <div className="py-4 space-y-3" data-testid="settings-ai-freedom-section">
+          <div
+            ref={freedomRowRef}
+            className="py-4 space-y-3"
+            data-testid="settings-ai-freedom-section"
+          >
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
@@ -437,10 +454,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </h3>
                 </div>
                 <p className="text-xs text-slate-600 dark:text-[#94a3b8] mt-0.5 leading-relaxed">
-                  Steuere, wie viel die KI außerhalb der fertigen Bausteine frei gestalten, laden und lokal speichern darf.
+                  Steuere, wie viel die KI außerhalb der fertigen Bausteine frei gestalten, programmieren, laden und lokal speichern darf.
                 </p>
               </div>
-              {(aiCreationsSummary.hasTheme ||
+              {(aiCreationsSummary.canvases > 0 ||
+                aiCreationsSummary.hasTheme ||
                 aiCreationsSummary.layouts > 0 ||
                 aiCreationsSummary.blocks > 0 ||
                 aiCreationsSummary.images > 0) && (
@@ -460,6 +478,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               {(
                 [
                   {
+                    key: 'allowFullCanvas',
+                    title: 'Komplette Freiheit (Freies HTML / CSS / JS)',
+                    desc: 'Die KI darf völlig frei ganze Webseiten mit eigenem HTML, CSS, Animationen, SVGs und interaktivem JavaScript bauen – sicher isoliert in einer eigenen Vorschau-Sandbox.',
+                    Icon: Code2,
+                  },
+                  {
                     key: 'allowCustomLook',
                     title: 'Eigener Aufbau & Look (KI-Freiheit)',
                     desc: 'Erlaubt komplett eigene Fenster-Stile (z. B. Minecraft, Retro-OS, Terminal), Farben, Schriften und einen eigenen KI-Aufbau-Tab.',
@@ -468,7 +492,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   {
                     key: 'allowWebImages',
                     title: 'Bilder aus dem Netz erlauben',
-                    desc: 'Sucht echte HTTPS-Bilder (Wikimedia Commons) und setzt sie mit Rahmen, Durchsichtigkeit, Weichzeichner, Pixel-Look usw. ein.',
+                    desc: 'Sucht echte HTTPS-Bilder (Wikimedia Commons / Wikipedia) und setzt sie mit Rahmen, Durchsichtigkeit, Weichzeichner, Pixel-Look usw. ein.',
                     Icon: ImageIcon,
                   },
                   {
@@ -479,8 +503,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   },
                   {
                     key: 'persistLocally',
-                    title: 'KI-Aufbau & KI-Bausteine lokal speichern',
-                    desc: 'Hält erzeugte Looks, Aufbauten, Bausteine und Web-Bilder im Browser (localStorage) gespeichert.',
+                    title: 'KI-Kreationen lokal speichern',
+                    desc: 'Hält freie KI-Leinwände, Looks, Aufbauten, Bausteine und Web-Bilder im Browser (localStorage) gespeichert.',
                     Icon: HardDrive,
                   },
                 ] as const
@@ -535,11 +559,35 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
 
             <p className="text-[10.5px] text-slate-500 dark:text-[#94a3b8]">
-              Aktuell vorhanden: {aiCreationsSummary.layouts} KI-Aufbau
+              Aktuell vorhanden: {aiCreationsSummary.canvases} freie KI-Leinw
+              {aiCreationsSummary.canvases === 1 ? 'and' : 'ände'} · {aiCreationsSummary.layouts} KI-Aufbau
               {aiCreationsSummary.layouts === 1 ? '' : 'ten'} · {aiCreationsSummary.blocks} KI-Bausteine ·{' '}
               {aiCreationsSummary.images} Web-Bilder{aiCreationsSummary.hasTheme ? ' · 1 eigener KI-Look' : ''}.
             </p>
           </div>
+
+          {/* KI-Intro Video erneut abspielen */}
+          {onReplayPromo && (
+            <div className="py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <div className="min-w-0 sm:max-w-[68%]">
+                <h3 className="text-sm font-semibold text-[#0f172a] dark:text-[#f8fafc]">
+                  KI-Vorstellung &amp; Intro-Video
+                </h3>
+                <p className="text-xs text-slate-600 dark:text-[#94a3b8] mt-0.5 leading-relaxed">
+                  Zeigt dir nochmal alle Beispiele, Funktionen und wichtigen Einstellungen für den KI-Assistenten
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={onReplayPromo}
+                data-testid="settings-replay-promo-btn"
+                className="sm-ai-hero-btn inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-xl whitespace-nowrap cursor-pointer shrink-0"
+              >
+                <PlayCircle className="w-4 h-4 sm-ai-sparkle" aria-hidden="true" />
+                <span>Intro abspielen</span>
+              </button>
+            </div>
+          )}
 
           {/* Updates & Deploy-Status */}
           <div className="pt-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">

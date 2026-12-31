@@ -1,22 +1,42 @@
 import React, { useState } from 'react';
 import {
   Check,
+  Code2,
+  Copy,
+  Download,
+  Eye,
   Image as ImageIcon,
   RefreshCw,
   Search,
+  Settings,
   Sparkles,
   Trash2,
 } from 'lucide-react';
 import {
   AiCreationsState,
+  AiFreeCanvas,
+  AiFreedomSettings,
   AiImageFrame,
   AiImagePlacement,
   AiWebImage,
+  AppearanceMode,
 } from '../types/style';
-import { isSafeHttpsImageUrl, searchWebImages } from '../utils/aiCreations';
+import {
+  buildStandaloneCanvasHtml,
+  isSafeHttpsImageUrl,
+  searchWebImages,
+} from '../utils/aiCreations';
 
 interface AiBlocksTabPanelProps {
   creations: AiCreationsState;
+  freedomSettings?: AiFreedomSettings;
+  previewAppearance?: AppearanceMode;
+  activeCanvasId?: string | null;
+  useFreeCanvas?: boolean;
+  onSelectFreeCanvas?: (canvasId: string) => void;
+  onUpdateFreeCanvas?: (canvasId: string, patch: Partial<AiFreeCanvas>) => void;
+  onDeleteFreeCanvas?: (canvasId: string) => void;
+  onOpenFreedomSettings?: () => void;
   onToggleThemeEnabled: () => void;
   onRemoveTheme: () => void;
   onToggleCustomBlock: (blockId: string) => void;
@@ -58,6 +78,14 @@ const PLACEMENT_LABELS: { id: AiImagePlacement; label: string }[] = [
  */
 export const AiBlocksTabPanel: React.FC<AiBlocksTabPanelProps> = ({
   creations,
+  freedomSettings,
+  previewAppearance = 'dark',
+  activeCanvasId = null,
+  useFreeCanvas = false,
+  onSelectFreeCanvas,
+  onUpdateFreeCanvas,
+  onDeleteFreeCanvas,
+  onOpenFreedomSettings,
   onToggleThemeEnabled,
   onRemoveTheme,
   onToggleCustomBlock,
@@ -71,8 +99,13 @@ export const AiBlocksTabPanel: React.FC<AiBlocksTabPanelProps> = ({
   const [imgQuery, setImgQuery] = useState('');
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState('');
+  const [expandedCanvasId, setExpandedCanvasId] = useState<string | null>(null);
+  const [editorTab, setEditorTab] = useState<'html' | 'css' | 'js'>('html');
+  const [copiedCanvasId, setCopiedCanvasId] = useState<string | null>(null);
 
+  const freeCanvases = creations.freeCanvases ?? [];
   const hasAny =
+    freeCanvases.length > 0 ||
     Boolean(creations.customTheme) ||
     creations.customBlocks.length > 0 ||
     creations.webImages.length > 0 ||
@@ -134,16 +167,78 @@ export const AiBlocksTabPanel: React.FC<AiBlocksTabPanelProps> = ({
     }
   };
 
+  const handleCopyCanvas = async (canvas: AiFreeCanvas) => {
+    try {
+      const fullHtml = buildStandaloneCanvasHtml(canvas, creations.webImages, previewAppearance);
+      await navigator.clipboard.writeText(fullHtml);
+      setCopiedCanvasId(canvas.id);
+      window.setTimeout(() => setCopiedCanvasId((prev) => (prev === canvas.id ? null : prev)), 1800);
+    } catch {
+      // Zwischenablage blockiert
+    }
+  };
+
+  const handleDownloadCanvas = (canvas: AiFreeCanvas) => {
+    const fullHtml = buildStandaloneCanvasHtml(canvas, creations.webImages, previewAppearance);
+    const blob = new Blob([fullHtml], { type: 'text/html;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${canvas.id || 'ki-seite'}.html`;
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
   return (
     <div className="space-y-4" data-testid="ai-blocks-tab-panel">
+      {/* Übersicht der aktiven KI-Freiheiten */}
+      {freedomSettings && (
+        <div className="p-2.5 rounded-xl border border-cyan-500/25 bg-cyan-500/5 space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[10.5px] font-bold uppercase tracking-wide text-cyan-700 dark:text-cyan-300">
+              KI-Freiheit
+            </span>
+            {onOpenFreedomSettings && (
+              <button
+                type="button"
+                onClick={onOpenFreedomSettings}
+                className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-cyan-700 dark:text-cyan-300 hover:underline cursor-pointer"
+              >
+                <Settings className="w-3 h-3" aria-hidden="true" />
+                Anpassen
+              </button>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-1">
+            {[
+              { active: freedomSettings.allowFullCanvas, label: 'Voll-Freiheit' },
+              { active: freedomSettings.allowCustomLook, label: 'Look & Aufbau' },
+              { active: freedomSettings.allowWebImages, label: 'Web-Bilder' },
+              { active: freedomSettings.allowCustomBlocks, label: 'KI-Bausteine' },
+            ].map((item) => (
+              <span
+                key={item.label}
+                className={`px-1.5 py-0.5 rounded-md text-[10px] font-semibold border ${
+                  item.active
+                    ? 'bg-emerald-500/12 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
+                    : 'bg-slate-200/60 dark:bg-slate-800/60 border-slate-300/60 dark:border-white/10 text-slate-500 dark:text-slate-400 line-through'
+                }`}
+              >
+                {item.label}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
       {!hasAny && (
         <div className="p-4 rounded-xl border border-dashed border-cyan-500/40 bg-cyan-500/5 text-center space-y-2.5">
           <Sparkles className="w-6 h-6 text-cyan-500 mx-auto" aria-hidden="true" />
           <p className="text-xs font-bold text-[#0f172a] dark:text-[#f8fafc]">
-            Noch keine eigenen KI-Bausteine
+            Noch keine eigenen KI-Kreationen
           </p>
           <p className="text-[11px] text-slate-600 dark:text-[#94a3b8] leading-relaxed">
-            Wünsch dir im KI-Assistenten z.&nbsp;B. eine <strong>Minecraft-Seite</strong>, ein <strong>Retro-OS</strong> oder Bilder aus dem Netz – sie landen automatisch hier.
+            Wünsch dir im KI-Assistenten z.&nbsp;B. eine komplett freie <strong>Minecraft-Welt mit Animationen</strong>, ein <strong>interaktives Retro-OS</strong> oder Bilder aus dem Netz – sie landen automatisch hier.
           </p>
           <button
             type="button"
@@ -153,6 +248,159 @@ export const AiBlocksTabPanel: React.FC<AiBlocksTabPanelProps> = ({
             <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
             KI-Assistent öffnen
           </button>
+        </div>
+      )}
+
+      {/* Freie KI-Leinwände (komplett freies HTML/CSS/JS in sicherer Sandbox) */}
+      {freeCanvases.length > 0 && (
+        <div className="space-y-2" data-testid="ai-free-canvases-section">
+          <h3 className="text-xs font-bold text-[#0f172a] dark:text-[#f8fafc] flex items-center gap-1.5 px-0.5">
+            <Code2 className="w-3.5 h-3.5 text-cyan-500" aria-hidden="true" />
+            Freie KI-Leinwände ({freeCanvases.length})
+          </h3>
+
+          {freeCanvases.map((canvas) => {
+            const isShown = useFreeCanvas && activeCanvasId === canvas.id;
+            const isExpanded = expandedCanvasId === canvas.id;
+            return (
+              <div
+                key={canvas.id}
+                className={`p-3 rounded-xl border space-y-2 transition-all ${
+                  isShown
+                    ? 'border-cyan-500/60 bg-cyan-500/10'
+                    : 'border-slate-200/80 dark:border-white/10 bg-white/70 dark:bg-slate-900/60'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-[10px] font-bold uppercase tracking-wide text-cyan-700 dark:text-cyan-300">
+                      Voll-Freiheit (Sandbox)
+                    </div>
+                    <div className="text-xs font-bold text-[#0f172a] dark:text-[#f8fafc] truncate">
+                      {canvas.title}
+                    </div>
+                    <div className="text-[10.5px] text-slate-600 dark:text-[#94a3b8] leading-snug mt-0.5">
+                      {canvas.summary}
+                    </div>
+                  </div>
+                  {onDeleteFreeCanvas && (
+                    <button
+                      type="button"
+                      onClick={() => onDeleteFreeCanvas(canvas.id)}
+                      aria-label={`${canvas.title} löschen`}
+                      className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-500/15 cursor-pointer shrink-0"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+
+                {canvas.features.length > 0 && (
+                  <div className="flex flex-wrap gap-1">
+                    {canvas.features.map((feat) => (
+                      <span
+                        key={feat}
+                        className="px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-white/10 text-[10px] font-medium text-slate-700 dark:text-cyan-200"
+                      >
+                        {feat}
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                  {onSelectFreeCanvas && (
+                    <button
+                      type="button"
+                      onClick={() => onSelectFreeCanvas(canvas.id)}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer transition-colors ${
+                        isShown
+                          ? 'sm-rgb-btn-primary'
+                          : 'bg-slate-200/90 dark:bg-slate-800 text-slate-800 dark:text-slate-100 hover:bg-cyan-500/20'
+                      }`}
+                    >
+                      <Eye className="w-3 h-3" aria-hidden="true" />
+                      {isShown ? 'Aktiv' : 'Anzeigen'}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setExpandedCanvasId(isExpanded ? null : canvas.id)}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium border border-slate-200/90 dark:border-white/15 bg-white/80 dark:bg-slate-950/60 text-slate-700 dark:text-slate-200 hover:border-cyan-500/40 cursor-pointer"
+                  >
+                    <Code2 className="w-3 h-3" aria-hidden="true" />
+                    {isExpanded ? 'Zu' : 'Code'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleCopyCanvas(canvas)}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium border border-slate-200/90 dark:border-white/15 bg-white/80 dark:bg-slate-950/60 text-slate-700 dark:text-slate-200 hover:border-cyan-500/40 cursor-pointer"
+                  >
+                    {copiedCanvasId === canvas.id ? (
+                      <>
+                        <Check className="w-3 h-3 text-emerald-500" aria-hidden="true" />
+                        Kopiert
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3 h-3" aria-hidden="true" />
+                        Kopieren
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDownloadCanvas(canvas)}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium border border-cyan-500/30 bg-cyan-500/10 text-cyan-700 dark:text-cyan-300 hover:bg-cyan-500/20 cursor-pointer"
+                  >
+                    <Download className="w-3 h-3" aria-hidden="true" />
+                    HTML
+                  </button>
+                </div>
+
+                {isExpanded && (
+                  <div className="rounded-lg border border-white/15 bg-slate-950 text-slate-100 overflow-hidden mt-1.5">
+                    <div className="flex items-center gap-1 px-2 py-1.5 border-b border-white/10">
+                      {(['html', 'css', 'js'] as const).map((tab) => (
+                        <button
+                          key={tab}
+                          type="button"
+                          onClick={() => setEditorTab(tab)}
+                          className={`px-2 py-0.5 rounded text-[10px] font-semibold uppercase cursor-pointer ${
+                            editorTab === tab
+                              ? 'bg-cyan-500 text-slate-950'
+                              : 'text-slate-300 hover:bg-white/10'
+                          }`}
+                        >
+                          {tab}
+                        </button>
+                      ))}
+                    </div>
+                    <textarea
+                      value={
+                        editorTab === 'html'
+                          ? canvas.html
+                          : editorTab === 'css'
+                            ? canvas.css
+                            : canvas.js ?? ''
+                      }
+                      readOnly={!onUpdateFreeCanvas}
+                      onChange={(e) => {
+                        if (!onUpdateFreeCanvas) return;
+                        const val = e.target.value;
+                        if (editorTab === 'html') onUpdateFreeCanvas(canvas.id, { html: val });
+                        if (editorTab === 'css') onUpdateFreeCanvas(canvas.id, { css: val });
+                        if (editorTab === 'js') onUpdateFreeCanvas(canvas.id, { js: val });
+                      }}
+                      spellCheck={false}
+                      aria-label={`${editorTab.toUpperCase()}-Code bearbeiten`}
+                      className="w-full h-44 p-2 font-mono text-[10.5px] leading-relaxed bg-slate-950 text-cyan-100 outline-none resize-y sm-scroll"
+                    />
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
       )}
 

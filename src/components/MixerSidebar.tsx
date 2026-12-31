@@ -6,7 +6,10 @@ import { MEDIUM_MODE_IDS, MEDIUM_MODE_ID_SET, getMediumModeBlocks } from '../dat
 import { SIMPLE_MODE_GROUPS, SIMPLE_MODE_IDS } from '../data/simpleMode';
 import {
   AiCreationsState,
+  AiFreeCanvas,
+  AiFreedomSettings,
   AiWebImage,
+  AppearanceMode,
   ColorFocusState,
   ExperienceMode,
   MoodTag,
@@ -25,6 +28,13 @@ interface MixerSidebarProps {
   colorFocus: ColorFocusState;
   onChangeColorFocus: (next: ColorFocusState) => void;
   aiCreations: AiCreationsState;
+  aiFreedomSettings: AiFreedomSettings;
+  previewAppearance: AppearanceMode;
+  useFreeCanvas: boolean;
+  onSelectFreeCanvas: (canvasId: string) => void;
+  onUpdateFreeCanvas: (canvasId: string, patch: Partial<AiFreeCanvas>) => void;
+  onDeleteFreeCanvas: (canvasId: string) => void;
+  onOpenFreedomSettings: () => void;
   onToggleAiTheme: () => void;
   onRemoveAiTheme: () => void;
   onToggleAiBlock: (blockId: string) => void;
@@ -50,6 +60,13 @@ export const MixerSidebar: React.FC<MixerSidebarProps> = ({
   colorFocus,
   onChangeColorFocus,
   aiCreations,
+  aiFreedomSettings,
+  previewAppearance,
+  useFreeCanvas,
+  onSelectFreeCanvas,
+  onUpdateFreeCanvas,
+  onDeleteFreeCanvas,
+  onOpenFreedomSettings,
   onToggleAiTheme,
   onRemoveAiTheme,
   onToggleAiBlock,
@@ -66,11 +83,14 @@ export const MixerSidebar: React.FC<MixerSidebarProps> = ({
   const [selectedMood, setSelectedMood] = useState<MoodTag | null>(null);
   const [onlyActive, setOnlyActive] = useState(false);
 
+  const aiFreeCanvasCount = aiCreations.freeCanvases?.length ?? 0;
   const aiActiveCount =
+    aiFreeCanvasCount +
     (aiCreations.themeEnabled && aiCreations.customTheme ? 1 : 0) +
     aiCreations.customBlocks.filter((b) => b.enabled).length +
     aiCreations.webImages.length;
   const aiTotalCount =
+    aiFreeCanvasCount +
     (aiCreations.customTheme ? 1 : 0) +
     aiCreations.customBlocks.length +
     aiCreations.webImages.length;
@@ -245,6 +265,14 @@ export const MixerSidebar: React.FC<MixerSidebarProps> = ({
           {simpleShowAiTab ? (
             <AiBlocksTabPanel
               creations={aiCreations}
+              freedomSettings={aiFreedomSettings}
+              previewAppearance={previewAppearance}
+              activeCanvasId={aiCreations.activeCanvasId}
+              useFreeCanvas={useFreeCanvas}
+              onSelectFreeCanvas={onSelectFreeCanvas}
+              onUpdateFreeCanvas={onUpdateFreeCanvas}
+              onDeleteFreeCanvas={onDeleteFreeCanvas}
+              onOpenFreedomSettings={onOpenFreedomSettings}
               onToggleThemeEnabled={onToggleAiTheme}
               onRemoveTheme={onRemoveAiTheme}
               onToggleCustomBlock={onToggleAiBlock}
@@ -520,6 +548,14 @@ export const MixerSidebar: React.FC<MixerSidebarProps> = ({
         ) : selectedCategory === 'ai' ? (
           <AiBlocksTabPanel
             creations={aiCreations}
+            freedomSettings={aiFreedomSettings}
+            previewAppearance={previewAppearance}
+            activeCanvasId={aiCreations.activeCanvasId}
+            useFreeCanvas={useFreeCanvas}
+            onSelectFreeCanvas={onSelectFreeCanvas}
+            onUpdateFreeCanvas={onUpdateFreeCanvas}
+            onDeleteFreeCanvas={onDeleteFreeCanvas}
+            onOpenFreedomSettings={onOpenFreedomSettings}
             onToggleThemeEnabled={onToggleAiTheme}
             onRemoveTheme={onRemoveAiTheme}
             onToggleCustomBlock={onToggleAiBlock}

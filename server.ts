@@ -7,6 +7,7 @@ import {
   sanitizeAiCustomBlocks,
   sanitizeAiCustomLayout,
   sanitizeAiCustomTheme,
+  sanitizeAiFreeCanvas,
   sanitizeAiImageRequests,
   isSafeHttpsImageUrl,
 } from './src/utils/aiCreations';
@@ -35,6 +36,7 @@ interface CategoryInput {
 }
 
 function buildResponseSchema(freedom: {
+  allowFullCanvas: boolean;
   allowCustomLook: boolean;
   allowWebImages: boolean;
   allowCustomBlocks: boolean;
@@ -83,6 +85,42 @@ function buildResponseSchema(freedom: {
       description: 'Nur echte Lücken im Katalog, sonst [].',
     },
   };
+
+  if (freedom.allowFullCanvas) {
+    properties.freeCanvas = {
+      type: 'object',
+      description: 'Komplett frei gestaltete Webseite (HTML, CSS, SVG, Animationen & optionales interaktives JS) für die sichere Sandbox-Vorschau. Nutze dieses Feld großzügig für kreative, thematische, interaktive oder völlig eigenständige Wünsche!',
+      properties: {
+        id: { type: 'string' },
+        tabLabel: { type: 'string', description: 'Kurzer Tab-Name (max. 20 Zeichen), z. B. "Minecraft-Welt"' },
+        title: { type: 'string' },
+        summary: { type: 'string', description: 'Kurze deutsche Beschreibung (max. 160 Zeichen)' },
+        features: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Max. 5 kurze Stichworte z. B. ["HTML+CSS","Animation","Interaktiv","SVG"]',
+        },
+        html: {
+          type: 'string',
+          description: 'Reines HTML-Body-Fragment ohne <html>/<head>/<body>. Darf inline SVG, interaktive Elemente und {{IMG:bildId}} Platzhalter nutzen.',
+        },
+        css: {
+          type: 'string',
+          description: 'Vollständiges, modernes, responsives CSS inkl. @keyframes, Variablen, Media Queries und optional html[data-appearance="light"] / [data-appearance="dark"] Anpassungen.',
+        },
+        js: {
+          type: 'string',
+          description: 'Optionales Vanilla-JavaScript für echte Interaktivität (Tabs, Inventar-Klicks, Modal, Filter, Zähler, Canvas-Partikel, Mini-Game usw.). Kein fetch/external network.',
+        },
+        googleFonts: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Optional bis zu 2 Google Font Namen (z. B. ["Silkscreen","JetBrains Mono"]).',
+        },
+      },
+      required: ['tabLabel', 'title', 'html', 'css'],
+    };
+  }
 
   if (freedom.allowCustomLook) {
     properties.customTheme = {
@@ -554,6 +592,7 @@ async function startServer() {
         ? (body.freedomSettings as Record<string, unknown>)
         : {};
       const freedom = {
+        allowFullCanvas: rawFreedom.allowFullCanvas !== false,
         allowCustomLook: rawFreedom.allowCustomLook !== false,
         allowWebImages: rawFreedom.allowWebImages !== false,
         allowCustomBlocks: rawFreedom.allowCustomBlocks !== false,
@@ -562,6 +601,19 @@ async function startServer() {
         typeof body.aiCreationsSummary === 'string'
           ? body.aiCreationsSummary.trim().slice(0, 800)
           : '';
+      const rawCanvasCtx =
+        body.activeCanvasContext && typeof body.activeCanvasContext === 'object'
+          ? (body.activeCanvasContext as Record<string, unknown>)
+          : null;
+      const activeCanvasContext = rawCanvasCtx
+        ? {
+            title: typeof rawCanvasCtx.title === 'string' ? rawCanvasCtx.title.slice(0, 80) : '',
+            tabLabel: typeof rawCanvasCtx.tabLabel === 'string' ? rawCanvasCtx.tabLabel.slice(0, 40) : '',
+            html: typeof rawCanvasCtx.html === 'string' ? rawCanvasCtx.html.slice(0, 8000) : '',
+            css: typeof rawCanvasCtx.css === 'string' ? rawCanvasCtx.css.slice(0, 6000) : '',
+            js: typeof rawCanvasCtx.js === 'string' ? rawCanvasCtx.js.slice(0, 4000) : '',
+          }
+        : null;
 
       const imageCheck = sanitizePreviewImage(body.previewImage);
       if (!imageCheck.ok) {
@@ -602,19 +654,24 @@ async function startServer() {
         '6. Antworte kurz, freundlich und auf Deutsch.',
       ];
 
+      if (freedom.allowFullCanvas) {
+        rules.push(
+          '7. KOMPLETTE FREIHEIT (FREE CANVAS) AKTIV: Du hast völlig freie Hand, über `freeCanvas` eine komplette, außergewöhnliche, eigenständige Webseite mit beliebigem HTML, CSS, @keyframes-Animationen, inline SVGs, Google Fonts und echtem interaktiven Vanilla-JS zu bauen (läuft sicher isoliert in einer Sandbox-Vorschau). Nutze `freeCanvas` für alle Wünsche, die über Standard-Bausteine hinausgehen (z. B. Minecraft-Welt mit Crafting/Inventar, Retro-Windows-95-Desktop, Raumschiff-HUD, interaktiver Shop/Warenkorb, animierte Natur-/Unterwasser-Szene, Mini-Game, kreatives Magazin, Dashboard). WICHTIG: Achte auf hochwertige Ästhetik, starken Kontrast, responsive Layouts, saubere Abstände und funktionierende Interaktionen (kein fetch/externes Netzwerk im JS; `html[data-appearance="light"]` / `dark` gern unterstützen). Wenn du Web-Bilder in `imageRequests` anforderst, binde sie direkt per `{{IMG:deine-id}}` in `html` oder `css` ein! Bei Überarbeitungen einer bestehenden `freeCanvas` übernimm ihren Aufbau und verbessere ihn gezielt.',
+        );
+      }
       if (freedom.allowCustomLook) {
         rules.push(
-          '7. FREIHEIT AKTIV: Wenn der Wunsch eine eigene Welt/Optik erfordert (z. B. Minecraft, Retro-OS, Terminal, Comic, Blueprint, Pergament, Gaming-HUD, eigener Shop/Portal-Aufbau), gestalte die Seite komplett frei über `customTheme` (alle Fenster, Farben, Muster, Schriften, Buttons) und `customLayout` (kurzes `tabLabel`, z. B. "Minecraft-Welt", und 3–7 Sektionen wie hero, inventory, cards, stats, gallery, banner, steps, text-window, ticker, form). Für Minecraft: windowChrome="minecraft", bgPattern="pixel-grass" oder "pixel-stone", fontFamily="pixel", buttonStyle="minecraft", cardShadow="minecraft-bevel", navStyle="minecraft-hotbar", pixelated=true, cardRadius=0.',
+          '8. EIGENER LOOK & AUFBAU AKTIV: Zusätzlich kannst du `customTheme` (Farben, Fenster-Chrome, Muster, Schriften, Buttons) und `customLayout` (kurzes `tabLabel`, 3–7 Sektionen: hero, cards, inventory, gallery, banner, stats, steps, text-window, ticker, form) für die Standard-/KI-Aufbau-Ansicht liefern. Für Minecraft: windowChrome="minecraft", bgPattern="pixel-grass" oder "pixel-stone", fontFamily="pixel", buttonStyle="minecraft", cardShadow="minecraft-bevel", navStyle="minecraft-hotbar", pixelated=true, cardRadius=0.',
         );
       }
       if (freedom.allowCustomBlocks) {
         rules.push(
-          '8. KI-BAUSTEINE AKTIV: Jedes Teil, das im Katalog fehlt, kannst du zusätzlich direkt als funktionierenden Baustein in `customBlocks` anlegen (mit `name`, `description`, `replaces`, optionalem `cssEffect`).',
+          '9. KI-BAUSTEINE AKTIV: Jedes Teil, das im Katalog fehlt, kannst du zusätzlich direkt als funktionierenden Baustein in `customBlocks` anlegen (mit `name`, `description`, `replaces`, optionalem `cssEffect`).',
         );
       }
       if (freedom.allowWebImages) {
         rules.push(
-          '9. WEB-BILDER AKTIV: Du darfst in `imageRequests` bis zu 3 echte Web-Bilder anfordern. Nutze als `query` immer einen KURZEN englischen Motiv-Begriff (1–3 Wörter, z. B. "pine forest", "wooden cabin", "sunset mountain" — keine langen Sätze oder "minecraft/pixel" als Suchwort!) und gestalte das Bild exakt mit `placement` (background|hero|banner|card|floating), `frame` (pixel|wooden|neon|glass|polaroid|thick|thin|double|dashed|none), `opacity`, `blur`, `pixelated`, `borderRadius`, `rotation` usw. Verknüpfe `imageId` in `customLayout`-Sektionen!',
+          '10. WEB-BILDER AKTIV: Du darfst in `imageRequests` bis zu 3 echte Web-Bilder anfordern. Nutze als `query` immer einen KURZEN englischen Motiv-Begriff (1–3 Wörter, z. B. "pine forest", "wooden cabin", "sunset mountain" — keine langen Sätze oder "minecraft/pixel" als Suchwort!) und gestalte das Bild exakt mit `placement` (background|hero|banner|card|floating), `frame` (pixel|wooden|neon|glass|polaroid|thick|thin|double|dashed|none), `opacity`, `blur`, `pixelated`, `borderRadius`, `rotation` usw. Verknüpfe `imageId` in `customLayout`-Sektionen und nutze `{{IMG:id}}` in `freeCanvas`!',
         );
       }
       if (previewImage) {
@@ -636,6 +693,11 @@ async function startServer() {
       ];
       if (aiSummary) {
         headerLines.push(`Bereits aktive KI-Kreationen: ${aiSummary}`);
+      }
+      if (activeCanvasContext && freedom.allowFullCanvas) {
+        headerLines.push(
+          `Aktive freie KI-Leinwand zum Weiterentwickeln ("${activeCanvasContext.title}"):\nHTML:\n${activeCanvasContext.html}\nCSS:\n${activeCanvasContext.css}${activeCanvasContext.js ? `\nJS:\n${activeCanvasContext.js}` : ''}`,
+        );
       }
       if (previewImage) {
         headerLines.push('Hinweis: Das beigefügte Bild zeigt die aktuelle Demo-Webseite.');
@@ -693,6 +755,7 @@ async function startServer() {
         .map((id) => id.trim())
         .filter((id, idx, arr) => validIdSet.has(id) && arr.indexOf(id) === idx);
 
+      const freeCanvas = freedom.allowFullCanvas ? sanitizeAiFreeCanvas(parsed.freeCanvas) : null;
       const customTheme = freedom.allowCustomLook ? sanitizeAiCustomTheme(parsed.customTheme) : null;
       const customLayout = freedom.allowCustomLook ? sanitizeAiCustomLayout(parsed.customLayout) : null;
       const customBlocks = freedom.allowCustomBlocks ? sanitizeAiCustomBlocks(parsed.customBlocks) : [];
@@ -740,12 +803,14 @@ async function startServer() {
         appearance: parsed.appearance,
         colorFocus: parsed.colorFocus,
         missingBlocks: Array.isArray(parsed.missingBlocks) ? parsed.missingBlocks : [],
+        freeCanvas,
         customTheme,
         customLayout,
         customBlocks,
         imageRequests,
         webImages,
         useCustomLayout: Boolean(customLayout),
+        useFreeCanvas: Boolean(freeCanvas),
       });
     } catch (err: unknown) {
       console.error('[/api/ai/recommend] error:', err);

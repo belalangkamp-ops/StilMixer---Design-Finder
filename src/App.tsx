@@ -27,6 +27,7 @@ import { getSimpleModeBlocks } from './data/simpleMode';
 import { DEMO_TEMPLATE_LIST } from './data/templates';
 import {
   AiCreationsState,
+  AiFreeCanvas,
   AiFreedomSettings,
   AiMixSuggestion,
   AiWebImage,
@@ -81,6 +82,8 @@ import { ModeChooserModal } from './components/ModeChooserModal';
 import { SettingsModal } from './components/SettingsModal';
 import { AiAssistantModal } from './components/AiAssistantModal';
 import { MissingBlocksModal } from './components/MissingBlocksModal';
+import { AiPromoVideoModal } from './components/AiPromoVideoModal';
+import { hasSeenPromo, markPromoSeen } from './utils/promoVideo';
 
 const STORAGE_KEY = 'stilmixer.favorites.v1';
 const MODE_STORAGE_KEY = 'stilmixer.mode.v1';
@@ -170,6 +173,8 @@ export default function App() {
   const [initialModeState] = useState(() => loadInitialMode());
   const [mode, setMode] = useState<ExperienceMode>(initialModeState.mode);
   const [showModeChooser, setShowModeChooser] = useState<boolean>(initialModeState.showChooser);
+  const [promoOpen, setPromoOpen] = useState<boolean>(() => !hasSeenPromo());
+  const [promoEnforceLock, setPromoEnforceLock] = useState<boolean>(true);
   const [shellAppearance, setShellAppearance] = useState<AppearanceMode>(() =>
     loadInitialAppearance(APPEARANCE_STORAGE_KEY),
   );
@@ -196,11 +201,17 @@ export default function App() {
     const saved = loadAiCreations();
     return saved.customLayouts.length > 0 && Boolean(saved.activeLayoutId);
   });
+  const [useFreeCanvas, setUseFreeCanvas] = useState<boolean>(() => {
+    const settings = loadAiFreedomSettings();
+    if (!settings.persistLocally) return false;
+    const saved = loadAiCreations();
+    return saved.freeCanvases.length > 0 && Boolean(saved.activeCanvasId);
+  });
   const [assistantMessages, setAssistantMessages] = useState<AssistantMessage[]>([]);
   const [favoritesOpen, setFavoritesOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [settingsFocusSection, setSettingsFocusSection] = useState<'api-key' | null>(null);
+  const [settingsFocusSection, setSettingsFocusSection] = useState<'api-key' | 'ai-freedom' | null>(null);
   const [userApiKey, setUserApiKey] = useState<string>(() => loadUserApiKey());
   const [hasServerKey, setHasServerKey] = useState<boolean>(false);
   const [apiKeyChecked, setApiKeyChecked] = useState<boolean>(false);
@@ -498,7 +509,36 @@ export default function App() {
   const handleClearAiCreations = () => {
     setAiCreations({ ...EMPTY_AI_CREATIONS });
     setUseCustomLayout(false);
+    setUseFreeCanvas(false);
     clearStoredAiCreations();
+  };
+
+  const handleUpdateFreeCanvas = (canvasId: string, patch: Partial<AiFreeCanvas>) => {
+    setAiCreations((prev) => ({
+      ...prev,
+      freeCanvases: prev.freeCanvases.map((c) => (c.id === canvasId ? { ...c, ...patch } : c)),
+      updatedAt: Date.now(),
+    }));
+  };
+
+  const handleDeleteFreeCanvas = (canvasId: string) => {
+    setAiCreations((prev) => {
+      const remaining = prev.freeCanvases.filter((c) => c.id !== canvasId);
+      const nextActive =
+        prev.activeCanvasId === canvasId ? remaining[0]?.id ?? null : prev.activeCanvasId;
+      if (remaining.length === 0) setUseFreeCanvas(false);
+      return {
+        ...prev,
+        freeCanvases: remaining,
+        activeCanvasId: nextActive,
+        updatedAt: Date.now(),
+      };
+    });
+  };
+
+  const handleOpenFreedomSettings = () => {
+    setSettingsFocusSection('ai-freedom');
+    setSettingsOpen(true);
   };
 
   const handleApplyAiSuggestion = (suggestion: AiMixSuggestion) => {
@@ -518,6 +558,7 @@ export default function App() {
       setColorFocus(suggestion.colorFocus);
     }
     if (
+      suggestion.freeCanvas ||
       suggestion.customTheme ||
       suggestion.customLayout ||
       (suggestion.customBlocks && suggestion.customBlocks.length > 0) ||
@@ -530,6 +571,13 @@ export default function App() {
               ...prev.customLayouts.filter((l) => l.id !== suggestion.customLayout!.id),
             ].slice(0, 6)
           : prev.customLayouts;
+
+        const nextCanvases = suggestion.freeCanvas
+          ? [
+              suggestion.freeCanvas,
+              ...prev.freeCanvases.filter((c) => c.id !== suggestion.freeCanvas!.id),
+            ].slice(0, 6)
+          : prev.freeCanvases;
 
         const nextBlocks =
           suggestion.customBlocks && suggestion.customBlocks.length > 0
@@ -556,18 +604,31 @@ export default function App() {
           customTheme: suggestion.customTheme ?? prev.customTheme,
           customLayouts: nextLayouts,
           activeLayoutId: suggestion.customLayout ? suggestion.customLayout.id : prev.activeLayoutId,
+          freeCanvases: nextCanvases,
+          activeCanvasId: suggestion.freeCanvas ? suggestion.freeCanvas.id : prev.activeCanvasId,
           customBlocks: nextBlocks,
           webImages: nextImages,
           updatedAt: Date.now(),
         };
       });
-      if (suggestion.customLayout) {
+      if (suggestion.freeCanvas) {
+        setUseFreeCanvas(true);
+        setUseCustomLayout(false);
+      } else if (suggestion.customLayout) {
         setUseCustomLayout(true);
+        setUseFreeCanvas(false);
       }
     }
   };
 
+  const activeFreeCanvasObj =
+    useFreeCanvas && aiCreations.freeCanvases.length > 0
+      ? aiCreations.freeCanvases.find((c) => c.id === aiCreations.activeCanvasId) ??
+        aiCreations.freeCanvases[0]
+      : null;
+
   const aiCreationsSummaryText = [
+    aiCreations.freeCanvases[0] ? `FreieLeinwand="${aiCreations.freeCanvases[0].tabLabel}"` : '',
     aiCreations.customTheme ? `Look="${aiCreations.customTheme.name}"` : '',
     aiCreations.customLayouts[0] ? `Aufbau="${aiCreations.customLayouts[0].tabLabel}"` : '',
     aiCreations.customBlocks.length > 0
@@ -746,9 +807,9 @@ export default function App() {
             type="button"
             onClick={() => setAssistantOpen(true)}
             data-testid="header-ai-assistant-btn"
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-cyan-700 dark:text-cyan-300 rounded-xl bg-cyan-500/10 border border-cyan-500/25 hover:bg-cyan-500/20 transition-colors cursor-pointer whitespace-nowrap"
+            className="sm-ai-hero-btn inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-extrabold rounded-xl cursor-pointer whitespace-nowrap"
           >
-            <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+            <Sparkles className="w-3.5 h-3.5 sm-ai-sparkle" aria-hidden="true" />
             KI-Assistent
           </button>
 
@@ -964,12 +1025,13 @@ export default function App() {
             {/* Demo-Inhalt Umschalter inkl. KI-Aufbau Tab */}
             <div className="flex items-center gap-1 bg-slate-100/90 dark:bg-slate-800/75 p-0.5 rounded-xl border border-slate-200/70 dark:border-white/10 overflow-x-auto sm-scroll">
               {DEMO_TEMPLATE_LIST.map((tpl) => {
-                const active = !useCustomLayout && templateId === tpl.id;
+                const active = !useFreeCanvas && !useCustomLayout && templateId === tpl.id;
                 return (
                   <button
                     key={tpl.id}
                     type="button"
                     onClick={() => {
+                      setUseFreeCanvas(false);
                       setUseCustomLayout(false);
                       setTemplateId(tpl.id);
                     }}
@@ -985,8 +1047,34 @@ export default function App() {
                 );
               })}
 
+              {aiCreations.freeCanvases.map((canvas) => {
+                const active = useFreeCanvas && aiCreations.activeCanvasId === canvas.id;
+                return (
+                  <button
+                    key={canvas.id}
+                    type="button"
+                    data-testid="template-ai-canvas-tab"
+                    onClick={() => {
+                      setAiCreations((prev) => ({ ...prev, activeCanvasId: canvas.id }));
+                      setUseFreeCanvas(true);
+                      setUseCustomLayout(false);
+                    }}
+                    aria-pressed={active}
+                    title={`Freie KI-Leinwand: ${canvas.title}`}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded-lg whitespace-nowrap transition-all cursor-pointer ${
+                      active
+                        ? 'sm-rgb-btn-primary'
+                        : 'text-fuchsia-700 dark:text-fuchsia-300 hover:bg-fuchsia-500/15'
+                    }`}
+                  >
+                    <Sparkles className="w-3 h-3 shrink-0" aria-hidden="true" />
+                    <span>Frei: {canvas.tabLabel}</span>
+                  </button>
+                );
+              })}
+
               {aiCreations.customLayouts.map((layout) => {
-                const active = useCustomLayout && aiCreations.activeLayoutId === layout.id;
+                const active = !useFreeCanvas && useCustomLayout && aiCreations.activeLayoutId === layout.id;
                 return (
                   <button
                     key={layout.id}
@@ -994,6 +1082,7 @@ export default function App() {
                     data-testid="template-ai-layout-tab"
                     onClick={() => {
                       setAiCreations((prev) => ({ ...prev, activeLayoutId: layout.id }));
+                      setUseFreeCanvas(false);
                       setUseCustomLayout(true);
                     }}
                     aria-pressed={active}
@@ -1052,9 +1141,9 @@ export default function App() {
             <button
               type="button"
               onClick={() => setAssistantOpen(true)}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold rounded-lg border border-cyan-500/30 bg-cyan-500/10 text-cyan-700 dark:text-cyan-300 whitespace-nowrap shrink-0 cursor-pointer"
+              className="sm-ai-hero-btn inline-flex items-center gap-1 px-3 py-1.5 text-[11px] font-extrabold rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <Sparkles className="w-3 h-3" aria-hidden="true" />
+              <Sparkles className="w-3 h-3 sm-ai-sparkle" aria-hidden="true" />
               KI-Assistent
             </button>
             <button
@@ -1209,6 +1298,8 @@ export default function App() {
               appearance={previewAppearance}
               aiCreations={aiCreations}
               useCustomLayout={useCustomLayout}
+              useFreeCanvas={useFreeCanvas}
+              onUpdateFreeCanvas={handleUpdateFreeCanvas}
             />
           </div>
         </section>
@@ -1227,6 +1318,17 @@ export default function App() {
             colorFocus={colorFocus}
             onChangeColorFocus={setColorFocus}
             aiCreations={aiCreations}
+            aiFreedomSettings={aiFreedomSettings}
+            previewAppearance={previewAppearance}
+            useFreeCanvas={useFreeCanvas}
+            onSelectFreeCanvas={(canvasId) => {
+              setAiCreations((prev) => ({ ...prev, activeCanvasId: canvasId }));
+              setUseFreeCanvas(true);
+              setUseCustomLayout(false);
+            }}
+            onUpdateFreeCanvas={handleUpdateFreeCanvas}
+            onDeleteFreeCanvas={handleDeleteFreeCanvas}
+            onOpenFreedomSettings={handleOpenFreedomSettings}
             onToggleAiTheme={() =>
               setAiCreations((prev) => ({ ...prev, themeEnabled: !prev.themeEnabled }))
             }
@@ -1274,7 +1376,7 @@ export default function App() {
       </main>
 
       {/* Start-Modus-Auswahl */}
-      <ModeChooserModal open={showModeChooser} onSelect={handleSelectMode} />
+      <ModeChooserModal open={showModeChooser && !promoOpen} onSelect={handleSelectMode} />
 
       {/* Favoriten (Vergleichs-Option nur im Modus „Erweitert" aktiv) */}
       <FavoritesModal
@@ -1325,12 +1427,19 @@ export default function App() {
         aiFreedomSettings={aiFreedomSettings}
         onChangeAiFreedomSettings={setAiFreedomSettings}
         aiCreationsSummary={{
+          canvases: aiCreations.freeCanvases.length,
           layouts: aiCreations.customLayouts.length,
           blocks: aiCreations.customBlocks.length,
           images: aiCreations.webImages.length,
           hasTheme: Boolean(aiCreations.customTheme),
         }}
         onClearAiCreations={handleClearAiCreations}
+        onReplayPromo={() => {
+          setSettingsOpen(false);
+          setSettingsFocusSection(null);
+          setPromoEnforceLock(false);
+          setPromoOpen(true);
+        }}
       />
 
       {/* Vollbild-Ansicht der Demo-Webseite mit dezentem Beenden- & KI-Assistent-Knopf */}
@@ -1350,6 +1459,8 @@ export default function App() {
             appearance={previewAppearance}
             aiCreations={aiCreations}
             useCustomLayout={useCustomLayout}
+            useFreeCanvas={useFreeCanvas}
+            onUpdateFreeCanvas={handleUpdateFreeCanvas}
             fullscreen
           />
 
@@ -1390,13 +1501,13 @@ export default function App() {
             aria-expanded={assistantOpen}
             aria-label={assistantOpen ? 'KI-Assistent einklappen' : 'KI-Assistent aufklappen'}
             title="Klicken zum Öffnen/Schließen · Ziehen zum Verschieben"
-            className={`fixed z-[46] h-12 pl-2.5 pr-4 rounded-full sm-rgb-btn-primary inline-flex items-center gap-1.5 text-xs font-bold shadow-[0_10px_30px_rgba(6,182,212,0.4)] select-none touch-none ${
+            className={`fixed z-[46] h-12 pl-2.5 pr-4 rounded-full sm-ai-hero-btn inline-flex items-center gap-1.5 text-xs font-extrabold select-none touch-none ${
               isDraggingAiBtn
                 ? 'cursor-grabbing scale-[1.04]'
-                : 'cursor-grab hover:scale-[1.03] active:scale-[0.98] transition-transform'
+                : 'cursor-grab hover:scale-[1.04] active:scale-[0.98] transition-transform'
             }`}
           >
-            <GripVertical className="w-3.5 h-3.5 opacity-80 shrink-0" aria-hidden="true" />
+            <GripVertical className="w-3.5 h-3.5 opacity-85 shrink-0" aria-hidden="true" />
             {assistantOpen ? (
               <>
                 <X className="w-4 h-4" aria-hidden="true" />
@@ -1404,7 +1515,7 @@ export default function App() {
               </>
             ) : (
               <>
-                <Sparkles className="w-4 h-4" aria-hidden="true" />
+                <Sparkles className="w-4 h-4 sm-ai-sparkle" aria-hidden="true" />
                 <span>KI-Assistent</span>
               </>
             )}
@@ -1431,6 +1542,13 @@ export default function App() {
         apiKeyChecked={apiKeyChecked}
         onOpenApiKeySettings={handleOpenApiKeySettings}
         freedomSettings={aiFreedomSettings}
+        onToggleFullFreedom={() =>
+          setAiFreedomSettings((prev) => ({
+            ...prev,
+            allowFullCanvas: !prev.allowFullCanvas,
+          }))
+        }
+        activeFreeCanvas={activeFreeCanvasObj}
         aiCreationsSummary={aiCreationsSummaryText}
         variant={previewFullscreen ? 'drawer' : 'modal'}
       />
@@ -1443,6 +1561,23 @@ export default function App() {
         onDeleteItem={handleDeleteBacklogItem}
         onClearDone={handleClearDoneBacklog}
         onOpenAssistant={() => setAssistantOpen(true)}
+      />
+
+      <AiPromoVideoModal
+        open={promoOpen}
+        enforceSkipLock={promoEnforceLock}
+        onClose={() => {
+          markPromoSeen();
+          setPromoOpen(false);
+        }}
+        onStartAssistant={() => {
+          markPromoSeen();
+          setPromoOpen(false);
+          if (showModeChooser) {
+            handleSelectMode(mode);
+          }
+          setAssistantOpen(true);
+        }}
       />
     </div>
   );

@@ -8,6 +8,7 @@ import {
   AiCustomTheme,
   AiExtraEffect,
   AiFontPreset,
+  AiFreeCanvas,
   AiFreedomSettings,
   AiImageFit,
   AiImageFrame,
@@ -18,12 +19,14 @@ import {
   AiNavStyle,
   AiWebImage,
   AiWindowChrome,
+  AppearanceMode,
 } from '../types/style';
 
 export const AI_FREEDOM_SETTINGS_KEY = 'stilmixer.ai-freedom-settings.v1';
 export const AI_CREATIONS_STORAGE_KEY = 'stilmixer.ai-creations.v1';
 
 export const DEFAULT_AI_FREEDOM_SETTINGS: AiFreedomSettings = {
+  allowFullCanvas: true,
   allowCustomLook: true,
   allowWebImages: true,
   allowCustomBlocks: true,
@@ -35,6 +38,8 @@ export const EMPTY_AI_CREATIONS: AiCreationsState = {
   customTheme: null,
   customLayouts: [],
   activeLayoutId: null,
+  freeCanvases: [],
+  activeCanvasId: null,
   customBlocks: [],
   webImages: [],
   updatedAt: 0,
@@ -457,6 +462,166 @@ export function sanitizeAiCustomLayout(raw: unknown): AiCustomLayout | null {
   };
 }
 
+const SAFE_GOOGLE_FONT_RE = /^[A-Za-z0-9 ]{2,40}$/;
+
+/** Validiert eine freie KI-Leinwand (HTML/CSS/JS für die sicher isolierte Sandbox). */
+export function sanitizeAiFreeCanvas(raw: unknown): AiFreeCanvas | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const o = raw as Record<string, unknown>;
+  const htmlRaw = typeof o.html === 'string' ? o.html.trim() : '';
+  if (!htmlRaw) return null;
+  const title = str(o.title, 64, str(o.tabLabel, 64, 'KI-Kreation'));
+  const tabLabel = str(o.tabLabel, 24, title.slice(0, 24));
+  const cssRaw = typeof o.css === 'string' ? o.css.trim().slice(0, 45_000) : '';
+  const jsRaw = typeof o.js === 'string' ? o.js.trim().slice(0, 30_000) : '';
+  const features = Array.isArray(o.features)
+    ? o.features
+        .filter((f): f is string => typeof f === 'string')
+        .map((f) => f.trim().slice(0, 22))
+        .filter(Boolean)
+        .slice(0, 6)
+    : [];
+  const googleFonts = Array.isArray(o.googleFonts)
+    ? o.googleFonts
+        .filter((f): f is string => typeof f === 'string')
+        .map((f) => f.trim())
+        .filter((f) => SAFE_GOOGLE_FONT_RE.test(f))
+        .slice(0, 4)
+    : [];
+
+  return {
+    id: sanitizeSlugId(o.id || tabLabel, 'ki-canvas'),
+    tabLabel,
+    title,
+    summary: str(o.summary, 200, 'Frei gestaltete KI-Seite in sicherer Sandbox'),
+    features:
+      features.length > 0
+        ? features
+        : [
+            'HTML+CSS',
+            ...(jsRaw ? ['Interaktiv'] : []),
+            ...(/<svg\b/i.test(htmlRaw) ? ['SVG'] : []),
+            ...(/@keyframes/i.test(cssRaw) ? ['Animation'] : []),
+          ].slice(0, 6),
+    html: htmlRaw.slice(0, 65_000),
+    css: cssRaw,
+    js: jsRaw || undefined,
+    googleFonts: googleFonts.length > 0 ? googleFonts : undefined,
+    createdAt: typeof o.createdAt === 'number' && Number.isFinite(o.createdAt) ? o.createdAt : Date.now(),
+  };
+}
+
+function escapeHtmlAttr(val: string): string {
+  return val
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function replaceImagePlaceholders(
+  source: string,
+  imageMap: Map<string, AiWebImage>,
+  escapeForAttr: boolean,
+): string {
+  return source.replace(/\{\{IMG:([a-zA-Z0-9_-]{1,64})\}\}/g, (_match, rawId: string) => {
+    const img = imageMap.get(rawId) ?? imageMap.get(rawId.toLowerCase());
+    if (!img || !isSafeHttpsImageUrl(img.url)) return '';
+    return escapeForAttr ? escapeHtmlAttr(img.url) : img.url;
+  });
+}
+
+function buildCanvasDocument(
+  canvas: AiFreeCanvas,
+  webImages: AiWebImage[],
+  appearance: AppearanceMode,
+  includeStrictCsp: boolean,
+): string {
+  const safeImages = webImages.filter((i) => isSafeHttpsImageUrl(i.url));
+  const imageMap = new Map<string, AiWebImage>();
+  for (const img of safeImages) {
+    imageMap.set(img.id, img);
+    imageMap.set(img.id.toLowerCase(), img);
+  }
+
+  const resolvedHtml = replaceImagePlaceholders(canvas.html, imageMap, true);
+  // Verhindert, dass ein versehentliches </style> oder </script> den Container verlässt
+  const resolvedCss = replaceImagePlaceholders(canvas.css, imageMap, false).replace(
+    /<\/style/gi,
+    '<\\/style',
+  );
+  const safeJs = (canvas.js ?? '').replace(/<\/script/gi, '<\\/script');
+
+  const safeFonts = (canvas.googleFonts ?? []).filter((f) => SAFE_GOOGLE_FONT_RE.test(f));
+  const fontLink =
+    safeFonts.length > 0
+      ? `<link rel="preconnect" href="https://fonts.googleapis.com" />\n<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />\n<link rel="stylesheet" href="https://fonts.googleapis.com/css2?${safeFonts
+          .map((f) => `family=${encodeURIComponent(f).replace(/%20/g, '+')}:wght@400;500;600;700;800`)
+          .join('&')}&display=swap" />`
+      : '';
+
+  const cspMeta = includeStrictCsp
+    ? `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https: data:; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com data:; script-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none';" />`
+    : '';
+
+  const imagesJson = JSON.stringify(
+    safeImages.map((img) => ({
+      id: img.id,
+      url: img.url,
+      alt: img.alt,
+      credit: img.credit,
+      placement: img.placement,
+      frame: img.frame,
+      opacity: img.opacity,
+    })),
+  ).replace(/</g, '\\u003c');
+
+  const safeTitle = escapeHtmlAttr(canvas.title || 'KI-Kreation');
+  const scriptBlock = safeJs
+    ? `<script>\nwindow.__STILMIXER_IMAGES__ = ${imagesJson};\nwindow.__STILMIXER_APPEARANCE__ = ${JSON.stringify(appearance)};\ntry {\n${safeJs}\n} catch (err) { console.warn('KI-Canvas Skript-Hinweis:', err); }\n</script>`
+    : `<script>window.__STILMIXER_IMAGES__ = ${imagesJson};window.__STILMIXER_APPEARANCE__ = ${JSON.stringify(appearance)};</script>`;
+
+  return `<!doctype html>
+<html lang="de" data-appearance="${appearance}">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+${cspMeta}
+<title>${safeTitle}</title>
+${fontLink}
+<style>
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; min-height: 100%; }
+body { font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; line-height: 1.5; overflow-x: hidden; }
+img { max-width: 100%; }
+${resolvedCss}
+</style>
+</head>
+<body data-appearance="${appearance}">
+${resolvedHtml}
+${scriptBlock}
+</body>
+</html>`;
+}
+
+/** Erzeugt ein strikt isoliertes HTML-Dokument für `<iframe sandbox="allow-scripts" srcDoc={...}>`. */
+export function buildSandboxedCanvasSrcDoc(
+  canvas: AiFreeCanvas,
+  webImages: AiWebImage[],
+  appearance: AppearanceMode,
+): string {
+  return buildCanvasDocument(canvas, webImages, appearance, true);
+}
+
+/** Erzeugt eine eigenständige HTML-Datei zum Herunterladen oder Kopieren. */
+export function buildStandaloneCanvasHtml(
+  canvas: AiFreeCanvas,
+  webImages: AiWebImage[],
+  appearance: AppearanceMode,
+): string {
+  return buildCanvasDocument(canvas, webImages, appearance, false);
+}
+
 export function sanitizeAiImageRequests(raw: unknown): AiImageRequest[] {
   if (!Array.isArray(raw)) return [];
   const out: AiImageRequest[] = [];
@@ -532,6 +697,7 @@ export function loadAiFreedomSettings(): AiFreedomSettings {
     if (!raw) return { ...DEFAULT_AI_FREEDOM_SETTINGS };
     const parsed = JSON.parse(raw) as Partial<AiFreedomSettings>;
     return {
+      allowFullCanvas: parsed.allowFullCanvas !== false,
       allowCustomLook: parsed.allowCustomLook !== false,
       allowWebImages: parsed.allowWebImages !== false,
       allowCustomBlocks: parsed.allowCustomBlocks !== false,
@@ -562,6 +728,12 @@ export function loadAiCreations(): AiCreationsState {
           .map(sanitizeAiCustomLayout)
           .filter((l): l is AiCustomLayout => Boolean(l))
       : [];
+    const freeCanvases = Array.isArray(parsed.freeCanvases)
+      ? parsed.freeCanvases
+          .slice(0, 6)
+          .map(sanitizeAiFreeCanvas)
+          .filter((c): c is AiFreeCanvas => Boolean(c))
+      : [];
     const customBlocks = sanitizeAiCustomBlocks(parsed.customBlocks);
     const webImages = Array.isArray(parsed.webImages)
       ? parsed.webImages
@@ -573,12 +745,18 @@ export function loadAiCreations(): AiCreationsState {
       typeof parsed.activeLayoutId === 'string' && customLayouts.some((l) => l.id === parsed.activeLayoutId)
         ? parsed.activeLayoutId
         : customLayouts[0]?.id ?? null;
+    const activeCanvasId =
+      typeof parsed.activeCanvasId === 'string' && freeCanvases.some((c) => c.id === parsed.activeCanvasId)
+        ? parsed.activeCanvasId
+        : freeCanvases[0]?.id ?? null;
 
     return {
       themeEnabled: parsed.themeEnabled !== false,
       customTheme,
       customLayouts,
       activeLayoutId,
+      freeCanvases,
+      activeCanvasId,
       customBlocks,
       webImages,
       updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : Date.now(),

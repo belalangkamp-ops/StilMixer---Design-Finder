@@ -12,6 +12,7 @@ import {
   sanitizeAiCustomBlocks,
   sanitizeAiCustomLayout,
   sanitizeAiCustomTheme,
+  sanitizeAiFreeCanvas,
   sanitizeAiImageRequests,
   sanitizeAiWebImage,
 } from './aiCreations';
@@ -67,13 +68,26 @@ export interface AiRecommendRequestInput {
   isRefinementPass?: boolean;
   freedomSettings?: Pick<
     AiFreedomSettings,
-    'allowCustomLook' | 'allowWebImages' | 'allowCustomBlocks'
+    'allowFullCanvas' | 'allowCustomLook' | 'allowWebImages' | 'allowCustomBlocks'
   >;
+  activeCanvasContext?: {
+    title: string;
+    tabLabel: string;
+    html: string;
+    css: string;
+    js?: string;
+  };
   aiCreationsSummary?: string;
 }
 
 export function buildAiResponseSchema(
-  freedom: { allowCustomLook: boolean; allowWebImages: boolean; allowCustomBlocks: boolean } = {
+  freedom: {
+    allowFullCanvas: boolean;
+    allowCustomLook: boolean;
+    allowWebImages: boolean;
+    allowCustomBlocks: boolean;
+  } = {
+    allowFullCanvas: true,
     allowCustomLook: true,
     allowWebImages: true,
     allowCustomBlocks: true,
@@ -82,6 +96,25 @@ export function buildAiResponseSchema(
   const properties: Record<string, unknown> = {
     ...(AI_RESPONSE_SCHEMA.properties as Record<string, unknown>),
   };
+
+  if (freedom.allowFullCanvas) {
+    properties.freeCanvas = {
+      type: 'object',
+      description: 'Komplett frei gestaltete Webseite (HTML, CSS, SVG, Animationen & optionales interaktives JS) für die sichere Sandbox-Vorschau.',
+      properties: {
+        id: { type: 'string' },
+        tabLabel: { type: 'string' },
+        title: { type: 'string' },
+        summary: { type: 'string' },
+        features: { type: 'array', items: { type: 'string' } },
+        html: { type: 'string' },
+        css: { type: 'string' },
+        js: { type: 'string' },
+        googleFonts: { type: 'array', items: { type: 'string' } },
+      },
+      required: ['tabLabel', 'title', 'html', 'css'],
+    };
+  }
 
   if (freedom.allowCustomLook) {
     properties.customTheme = {
@@ -412,11 +445,17 @@ export function buildAiPromptParts(input: AiRecommendRequestInput): {
   ];
 
   const freedom = {
+    allowFullCanvas: input.freedomSettings?.allowFullCanvas !== false,
     allowCustomLook: input.freedomSettings?.allowCustomLook !== false,
     allowWebImages: input.freedomSettings?.allowWebImages !== false,
     allowCustomBlocks: input.freedomSettings?.allowCustomBlocks !== false,
   };
 
+  if (freedom.allowFullCanvas) {
+    rules.push(
+      '7. KOMPLETTE FREIHEIT (FREE CANVAS) AKTIV: Baue über `freeCanvas` (`id`, `tabLabel`, `title`, `summary`, `features`, `html`, `css`, optional `js`, `googleFonts`) eine komplett freie, hochwertige, responsive Webseite mit Animationen, inline SVGs und echter Interaktivität in der sicheren Sandbox (kein fetch/externes Netzwerk im JS; `html[data-appearance="light"]` / `dark` gern unterstützen). Nutze `{{IMG:id}}` Platzhalter für angeforderte Web-Bilder!',
+    );
+  }
   if (freedom.allowCustomLook) {
     rules.push(
       '8. FREIHEIT AKTIV: Für eigene Welten/Looks (z. B. Minecraft, Retro-OS, Terminal, Comic, Blueprint, Pergament) darfst du `customTheme` (alle Fenster, Farben, Muster, Schriften, Buttons) und `customLayout` (kurzes `tabLabel`, 3–7 Sektionen: hero, cards, inventory, gallery, banner, stats, steps, text-window, ticker, form) erstellen. Für Minecraft: windowChrome="minecraft", bgPattern="pixel-grass"|"pixel-stone", fontFamily="pixel", buttonStyle="minecraft", cardShadow="minecraft-bevel", navStyle="minecraft-hotbar", pixelated=true, cardRadius=0.',
@@ -451,6 +490,11 @@ export function buildAiPromptParts(input: AiRecommendRequestInput): {
   ];
   if (input.aiCreationsSummary) {
     headerLines.push(`Bereits aktive KI-Kreationen: ${input.aiCreationsSummary}`);
+  }
+  if (input.activeCanvasContext && freedom.allowFullCanvas) {
+    headerLines.push(
+      `Aktive freie KI-Leinwand zum Weiterentwickeln ("${input.activeCanvasContext.title}"):\nHTML:\n${input.activeCanvasContext.html}\nCSS:\n${input.activeCanvasContext.css}${input.activeCanvasContext.js ? `\nJS:\n${input.activeCanvasContext.js}` : ''}`,
+    );
   }
   if (input.previewImage) {
     headerLines.push('Hinweis: Das beigefügte Bild zeigt die aktuelle Demo-Webseite.');
@@ -562,6 +606,7 @@ async function requestWithUserKey(
     });
 
     const freedom = {
+      allowFullCanvas: input.freedomSettings?.allowFullCanvas !== false,
       allowCustomLook: input.freedomSettings?.allowCustomLook !== false,
       allowWebImages: input.freedomSettings?.allowWebImages !== false,
       allowCustomBlocks: input.freedomSettings?.allowCustomBlocks !== false,
@@ -640,10 +685,12 @@ async function requestWithUserKey(
 
   const sanitized = sanitizeAiMixResponse(parsed, catalogLookup);
   const freedom = {
+    allowFullCanvas: input.freedomSettings?.allowFullCanvas !== false,
     allowCustomLook: input.freedomSettings?.allowCustomLook !== false,
     allowWebImages: input.freedomSettings?.allowWebImages !== false,
     allowCustomBlocks: input.freedomSettings?.allowCustomBlocks !== false,
   };
+  const freeCanvas = freedom.allowFullCanvas ? sanitizeAiFreeCanvas(parsed.freeCanvas) : null;
   const customTheme = freedom.allowCustomLook ? sanitizeAiCustomTheme(parsed.customTheme) : null;
   const customLayout = freedom.allowCustomLook ? sanitizeAiCustomLayout(parsed.customLayout) : null;
   const customBlocks = freedom.allowCustomBlocks ? sanitizeAiCustomBlocks(parsed.customBlocks) : [];
@@ -656,12 +703,14 @@ async function requestWithUserKey(
   onProgress?.({ percent: 100, label: 'Fertig!' });
   return {
     ...sanitized,
+    freeCanvas,
     customTheme,
     customLayout,
     customBlocks,
     imageRequests,
     webImages,
     useCustomLayout: Boolean(customLayout),
+    useFreeCanvas: Boolean(freeCanvas),
   };
 }
 
@@ -752,10 +801,12 @@ export async function requestAiRecommendation(
   onProgress?.({ percent: 96, label: 'Vorschlag wird gegen den Katalog geprüft …' });
   const sanitized = sanitizeAiMixResponse(payload, catalogLookup);
   const freedom = {
+    allowFullCanvas: input.freedomSettings?.allowFullCanvas !== false,
     allowCustomLook: input.freedomSettings?.allowCustomLook !== false,
     allowWebImages: input.freedomSettings?.allowWebImages !== false,
     allowCustomBlocks: input.freedomSettings?.allowCustomBlocks !== false,
   };
+  const freeCanvas = freedom.allowFullCanvas ? sanitizeAiFreeCanvas(payload.freeCanvas) : null;
   const customTheme = freedom.allowCustomLook ? sanitizeAiCustomTheme(payload.customTheme) : null;
   const customLayout = freedom.allowCustomLook ? sanitizeAiCustomLayout(payload.customLayout) : null;
   const customBlocks = freedom.allowCustomBlocks ? sanitizeAiCustomBlocks(payload.customBlocks) : [];
@@ -767,10 +818,12 @@ export async function requestAiRecommendation(
   onProgress?.({ percent: 100, label: 'Fertig!' });
   return {
     ...sanitized,
+    freeCanvas,
     customTheme,
     customLayout,
     customBlocks,
     webImages,
     useCustomLayout: Boolean(customLayout),
+    useFreeCanvas: Boolean(freeCanvas),
   };
 }

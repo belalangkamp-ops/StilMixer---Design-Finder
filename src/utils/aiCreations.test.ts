@@ -1,12 +1,15 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  buildSandboxedCanvasSrcDoc,
+  buildStandaloneCanvasHtml,
   EMPTY_AI_CREATIONS,
   isSafeHttpsImageUrl,
   resolveEffectiveAiTheme,
   sanitizeAiCustomBlocks,
   sanitizeAiCustomLayout,
   sanitizeAiCustomTheme,
+  sanitizeAiFreeCanvas,
   sanitizeAiImageRequests,
   sanitizeAiWebImage,
   sanitizeCssColor,
@@ -272,5 +275,75 @@ describe('resolveEffectiveAiTheme', () => {
       }),
       null,
     );
+  });
+});
+
+describe('sanitizeAiFreeCanvas and sandbox srcDoc builder', () => {
+  it('sanitizes free canvas, auto-detects features, and strips unsafe Google Font names', () => {
+    const canvas = sanitizeAiFreeCanvas({
+      tabLabel: 'Minecraft-Welt',
+      title: 'Interaktive Block-Welt',
+      html: '<main><svg></svg><img src="{{IMG:wald}}" /></main>',
+      css: '@keyframes float { from { transform: translateY(0); } to { transform: translateY(-4px); } }',
+      js: 'document.body.dataset.ready = "1";',
+      googleFonts: ['Silkscreen', 'Evil;url(x)', 'JetBrains Mono'],
+    });
+
+    assert.ok(canvas);
+    assert.equal(canvas.tabLabel, 'Minecraft-Welt');
+    assert.ok(canvas.features.includes('HTML+CSS'));
+    assert.ok(canvas.features.includes('Interaktiv'));
+    assert.ok(canvas.features.includes('SVG'));
+    assert.ok(canvas.features.includes('Animation'));
+    assert.deepEqual(canvas.googleFonts, ['Silkscreen', 'JetBrains Mono']);
+    assert.equal(sanitizeAiFreeCanvas({ title: 'Leer', html: '   ' }), null);
+  });
+
+  it('builds CSP-hardened srcDoc, replaces safe image placeholders, and neutralizes tag breakouts', () => {
+    const canvas = sanitizeAiFreeCanvas({
+      id: 'test-canvas',
+      tabLabel: 'Demo',
+      title: 'Test <World>',
+      html: '<div style="color:red"><img src="{{IMG:wald}}" /><img src="{{IMG:evil}}" /></div>',
+      css: 'body { background: #111; } </style><script>alert(1)</script>',
+      js: 'console.log("ok"); </script><script>alert(2)',
+      googleFonts: ['Orbitron'],
+    });
+    assert.ok(canvas);
+
+    const safeImg = sanitizeAiWebImage({
+      id: 'wald',
+      url: 'https://upload.wikimedia.org/wikipedia/commons/a/ab/Forest.jpg',
+      query: 'forest',
+      placement: 'hero',
+    });
+    assert.ok(safeImg);
+
+    const srcDoc = buildSandboxedCanvasSrcDoc(
+      canvas,
+      [
+        safeImg,
+        {
+          ...safeImg,
+          id: 'evil',
+          url: 'http://insecure.example/evil.jpg',
+        },
+      ],
+      'dark',
+    );
+
+    assert.ok(srcDoc.includes('Content-Security-Policy'));
+    assert.ok(srcDoc.includes("connect-src 'none'"));
+    assert.ok(srcDoc.includes('data-appearance="dark"'));
+    assert.ok(srcDoc.includes('https://upload.wikimedia.org/wikipedia/commons/a/ab/Forest.jpg'));
+    assert.ok(!srcDoc.includes('http://insecure.example/evil.jpg'));
+    assert.ok(srcDoc.includes('fonts.googleapis.com'));
+    assert.ok(!srcDoc.includes('</style><script>alert(1)'));
+    assert.ok(srcDoc.includes('<\\/style'));
+    assert.ok(srcDoc.includes('<\\/script'));
+
+    const standalone = buildStandaloneCanvasHtml(canvas, [safeImg], 'light');
+    assert.ok(standalone.includes('data-appearance="light"'));
+    assert.ok(!standalone.includes('Content-Security-Policy'));
   });
 });

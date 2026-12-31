@@ -17,6 +17,7 @@ import { STYLE_BLOCKS, STYLE_BLOCKS_BY_ID } from '../data/blocks';
 import { STYLE_CATEGORIES } from '../data/categories';
 import { DEMO_TEMPLATES } from '../data/templates';
 import {
+  AiFreeCanvas,
   AiFreedomSettings,
   AiMixSuggestion,
   AppearanceMode,
@@ -67,6 +68,8 @@ interface AiAssistantModalProps {
   apiKeyChecked: boolean;
   onOpenApiKeySettings: () => void;
   freedomSettings: AiFreedomSettings;
+  onToggleFullFreedom?: () => void;
+  activeFreeCanvas?: AiFreeCanvas | null;
   aiCreationsSummary: string;
   variant?: 'modal' | 'drawer';
 }
@@ -126,10 +129,10 @@ function mergeUniqueMissingBlocks(
 }
 
 const EXAMPLE_PROMPTS = [
-  'Mystische Unterwasser-Seite mit Glas-Karten, Blasen & Seestern-Stickern',
-  'Coole Skateboard-Vereinsseite im 90er-Look mit Neon und Funken-Effekt',
-  'Ruhige Bäckerei-Webseite mit warmem Papier, Brot-Stickern & Handschrift',
-  'Futuristischer Tech-Shop in Türkis mit Regen-Tropfen auf dem Glas',
+  'Komplett freie Minecraft-Welt mit animiertem Himmel, interaktivem Crafting-Inventar & Wald-Bild',
+  'Interaktiver Retro-Windows-95-Desktop mit anklickbaren Fenstern, Taskleiste & Start-Menü',
+  'Futuristische Raumschiff-Kommandobrücke mit Radar-Animation, Schaltern & Sternenhimmel',
+  'Ruhige Bäckerei-Webseite mit warmem Papier, Tagesangeboten & interaktivem Warenkorb',
 ];
 
 /**
@@ -158,6 +161,8 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
   apiKeyChecked,
   onOpenApiKeySettings,
   freedomSettings,
+  onToggleFullFreedom,
+  activeFreeCanvas = null,
   aiCreationsSummary,
   variant = 'modal',
 }) => {
@@ -326,11 +331,22 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
           s.selectedIds.length > 0 ||
             s.templateId ||
             s.colorFocus ||
+            s.freeCanvas ||
             s.customTheme ||
             s.customLayout ||
             (s.customBlocks && s.customBlocks.length > 0) ||
             (s.webImages && s.webImages.length > 0),
         );
+
+      const initialCanvasContext = activeFreeCanvas
+        ? {
+            title: activeFreeCanvas.title,
+            tabLabel: activeFreeCanvas.tabLabel,
+            html: activeFreeCanvas.html.slice(0, 8000),
+            css: activeFreeCanvas.css.slice(0, 6000),
+            js: activeFreeCanvas.js?.slice(0, 4000),
+          }
+        : undefined;
 
       const firstSuggestion = await requestAiRecommendation(
         {
@@ -342,10 +358,12 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
           currentAppearance: previewAppearance,
           previewImage: firstSnapshot,
           freedomSettings: {
+            allowFullCanvas: freedomSettings.allowFullCanvas,
             allowCustomLook: freedomSettings.allowCustomLook,
             allowWebImages: freedomSettings.allowWebImages,
             allowCustomBlocks: freedomSettings.allowCustomBlocks,
           },
+          activeCanvasContext: initialCanvasContext,
           aiCreationsSummary,
         },
         STYLE_BLOCKS_BY_ID,
@@ -416,6 +434,17 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
       phaseStartedAtRef.current = Date.now();
       pushProgress(54, 'Schritt 2/2: Neues Vorschaubild wird geprüft & verbessert …');
 
+      const refineCanvas = firstSuggestion.freeCanvas ?? activeFreeCanvas ?? null;
+      const refineCanvasContext = refineCanvas
+        ? {
+            title: refineCanvas.title,
+            tabLabel: refineCanvas.tabLabel,
+            html: refineCanvas.html.slice(0, 8000),
+            css: refineCanvas.css.slice(0, 6000),
+            js: refineCanvas.js?.slice(0, 4000),
+          }
+        : undefined;
+
       const refinePrompt = `${DEFAULT_REFINE_PROMPT} Ursprünglicher Wunsch: „${prompt}“`;
       const secondSuggestion = await requestAiRecommendation(
         {
@@ -428,10 +457,12 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
           previewImage: secondSnapshot,
           isRefinementPass: true,
           freedomSettings: {
+            allowFullCanvas: freedomSettings.allowFullCanvas,
             allowCustomLook: freedomSettings.allowCustomLook,
             allowWebImages: freedomSettings.allowWebImages,
             allowCustomBlocks: freedomSettings.allowCustomBlocks,
           },
+          activeCanvasContext: refineCanvasContext,
           aiCreationsSummary,
         },
         STYLE_BLOCKS_BY_ID,
@@ -448,6 +479,8 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
       );
       const finalSuggestion: AiMixSuggestion = {
         ...secondSuggestion,
+        freeCanvas: secondSuggestion.freeCanvas ?? firstSuggestion.freeCanvas,
+        useFreeCanvas: Boolean(secondSuggestion.freeCanvas ?? firstSuggestion.freeCanvas),
         customTheme: secondSuggestion.customTheme ?? firstSuggestion.customTheme,
         customLayout: secondSuggestion.customLayout ?? firstSuggestion.customLayout,
         customBlocks:
@@ -752,15 +785,23 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
                   <div className="p-3.5 rounded-2xl rounded-bl-sm border border-slate-200/90 dark:border-white/15 bg-slate-50/90 dark:bg-slate-950/65 text-xs text-[#0f172a] dark:text-[#f8fafc] leading-relaxed space-y-3">
                     <p>{msg.text}</p>
 
-                    {sug && (sug.selectedIds.length > 0 || sug.templateId || sug.colorFocus) && (
+                    {sug &&
+                      (sug.selectedIds.length > 0 ||
+                        sug.templateId ||
+                        sug.colorFocus ||
+                        sug.freeCanvas ||
+                        sug.customTheme ||
+                        sug.customLayout ||
+                        (sug.customBlocks && sug.customBlocks.length > 0) ||
+                        (sug.webImages && sug.webImages.length > 0)) && (
                       <div className="pt-2.5 border-t border-slate-200/80 dark:border-white/10 space-y-2">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex flex-wrap items-center gap-2 min-w-0">
                             <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-cyan-700 dark:text-cyan-400">
                               <Wand2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                              Mix angewendet ({sug.selectedIds.length} Bausteine
-                              {sug.templateId ? ` · ${DEMO_TEMPLATES[sug.templateId].label}` : ''}
-                              {sug.appearance ? ` · Demo ${sug.appearance === 'dark' ? 'Dunkel' : 'Hell'}` : ''})
+                              {sug.freeCanvas
+                                ? `Voll-Freiheit angewendet · ${sug.freeCanvas.tabLabel}`
+                                : `Mix angewendet (${sug.selectedIds.length} Bausteine${sug.templateId ? ` · ${DEMO_TEMPLATES[sug.templateId].label}` : ''}${sug.appearance ? ` · Demo ${sug.appearance === 'dark' ? 'Dunkel' : 'Hell'}` : ''})`}
                             </span>
                             {msg.refinedWithPreview ? (
                               <span
@@ -804,11 +845,20 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
                             })}
                           </div>
                         )}
-                        {(sug.customTheme ||
+                        {(sug.freeCanvas ||
+                          sug.customTheme ||
                           sug.customLayout ||
                           (sug.customBlocks && sug.customBlocks.length > 0) ||
                           (sug.webImages && sug.webImages.length > 0)) && (
                           <div className="flex flex-wrap gap-1.5 pt-1">
+                            {sug.freeCanvas && (
+                              <span className="px-2 py-0.5 rounded-md bg-fuchsia-500/15 border border-fuchsia-500/35 text-[10.5px] font-semibold text-fuchsia-700 dark:text-fuchsia-300">
+                                ✦ Frei: {sug.freeCanvas.title}
+                                {sug.freeCanvas.features.length > 0
+                                  ? ` (${sug.freeCanvas.features.slice(0, 3).join(', ')})`
+                                  : ''}
+                              </span>
+                            )}
                             {sug.customTheme && (
                               <span className="px-2 py-0.5 rounded-md bg-violet-500/15 border border-violet-500/30 text-[10.5px] font-semibold text-violet-700 dark:text-violet-300">
                                 Look: {sug.customTheme.name}
@@ -922,16 +972,47 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
           )}
         </div>
 
-        {/* Eingabezeile */}
-        <form
-          onSubmit={handleSubmit}
-          className="px-3.5 sm:px-4 py-3 border-t border-slate-200/80 dark:border-white/10 bg-slate-50/75 dark:bg-slate-950/45 flex items-center gap-1.5 sm:gap-2"
-        >
+        {/* Eingabezeile + Schnellschalter für Komplette Freiheit */}
+        <div className="border-t border-slate-200/80 dark:border-white/10 bg-slate-50/75 dark:bg-slate-950/45">
+          {onToggleFullFreedom && (
+            <div className="px-3.5 sm:px-4 pt-2 flex flex-wrap items-center justify-between gap-2 text-[10.5px]">
+              <button
+                type="button"
+                onClick={onToggleFullFreedom}
+                data-testid="assistant-full-freedom-toggle"
+                aria-pressed={freedomSettings.allowFullCanvas}
+                className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border font-semibold transition-colors cursor-pointer ${
+                  freedomSettings.allowFullCanvas
+                    ? 'bg-fuchsia-500/15 border-fuchsia-500/40 text-fuchsia-700 dark:text-fuchsia-300'
+                    : 'bg-slate-200/70 dark:bg-slate-800/70 border-slate-300/70 dark:border-white/15 text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                <Sparkles className="w-3 h-3 shrink-0" aria-hidden="true" />
+                <span>
+                  Komplette Freiheit (HTML/CSS/JS):{' '}
+                  {freedomSettings.allowFullCanvas ? 'AN' : 'AUS'}
+                </span>
+              </button>
+              {activeFreeCanvas && (
+                <span className="text-slate-500 dark:text-[#94a3b8] truncate">
+                  Bearbeitet: <strong className="text-slate-700 dark:text-slate-200">{activeFreeCanvas.tabLabel}</strong>
+                </span>
+              )}
+            </div>
+          )}
+          <form
+            onSubmit={handleSubmit}
+            className="px-3.5 sm:px-4 py-2.5 sm:py-3 flex items-center gap-1.5 sm:gap-2"
+          >
           <input
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="z. B. Cozy Café mit Dampf-Animation, Kreidetafel & Kaffee-Stickern …"
+            placeholder={
+              freedomSettings.allowFullCanvas
+                ? 'Beschreib ALLES, was die KI frei bauen soll (z. B. Minecraft-Welt, Mini-Game, Shop) …'
+                : 'z. B. Cozy Café mit Dampf-Animation, Kreidetafel & Kaffee-Stickern …'
+            }
             aria-label="Design-Wunsch eingeben"
             disabled={loading}
             className="min-w-0 flex-1 h-10 px-3 sm:px-3.5 text-xs rounded-xl border border-slate-200/90 dark:border-white/15 bg-white/90 dark:bg-slate-900/90 text-[#0f172a] dark:text-[#f8fafc] placeholder:text-slate-400 dark:placeholder:text-[#94a3b8] focus:border-cyan-500 dark:focus:border-cyan-400 outline-none transition-colors disabled:opacity-60"
@@ -958,7 +1039,8 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
             <Send className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             {!isDrawer && <span className="hidden sm:inline">Mix bauen</span>}
           </button>
-        </form>
+          </form>
+        </div>
       </div>
   );
 
