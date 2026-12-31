@@ -899,9 +899,9 @@ export const AiPromoVideoModal: React.FC<AiPromoVideoModalProps> = ({
                     icon: Layers,
                     color: 'from-violet-500/30 to-fuchsia-500/20 border-violet-400/35',
                     iconColor: 'text-violet-300',
-                    title: 'Eigene Aufbauten & Bausteine',
-                    desc: 'Alles Neue landet als KI-Aufbau oder in der Kategorie „KI-Bausteine“ — lokal in deinem Browser speicherbar.',
-                    badge: 'Lokal gespeichert',
+                    title: 'Webseite komplett per Chat steuern',
+                    desc: 'Steuere Modus, Vorlagen, Favoriten, Auto-Speichern und Einstellungen direkt aus dem Chat oder per Sprache.',
+                    badge: 'Volle Cockpit-Kontrolle',
                     delay: 0.28,
                   },
                   {

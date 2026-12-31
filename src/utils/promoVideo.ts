@@ -1,6 +1,6 @@
 export const PROMO_STORAGE_KEY = 'stilmixer.ai-promo-seen.v1';
 export const PROMO_SKIP_LOCK_MS = 10_000;
-export const PROMO_TOTAL_MS = 60_500;
+export const PROMO_TOTAL_MS = 65_000;
 export const DEFAULT_PROMO_SOUND_ON = true;
 
 export type PromoSceneId = 'hero' | 'morphs' | 'features' | 'settings' | 'privacy' | 'cta';
@@ -13,24 +13,24 @@ export interface PromoScene {
 }
 
 export const PROMO_SCENES: PromoScene[] = [
-  { id: 'hero', label: 'Der Funke', startMs: 0, endMs: 5_000 },
-  { id: 'morphs', label: 'Jede Welt', startMs: 5_000, endMs: 10_500 },
-  { id: 'features', label: 'KI-Power', startMs: 10_500, endMs: 21_500 },
-  { id: 'settings', label: 'Setup', startMs: 21_500, endMs: 37_000 },
-  { id: 'privacy', label: 'Datenschutz', startMs: 37_000, endMs: 49_500 },
-  { id: 'cta', label: 'Loslegen', startMs: 49_500, endMs: PROMO_TOTAL_MS },
+  { id: 'hero', label: 'Der Funke', startMs: 0, endMs: 8_000 },
+  { id: 'morphs', label: 'Jede Welt', startMs: 8_000, endMs: 13_000 },
+  { id: 'features', label: 'KI-Power', startMs: 13_000, endMs: 24_500 },
+  { id: 'settings', label: 'Setup', startMs: 24_500, endMs: 38_000 },
+  { id: 'privacy', label: 'Datenschutz', startMs: 38_000, endMs: 50_500 },
+  { id: 'cta', label: 'Loslegen', startMs: 50_500, endMs: PROMO_TOTAL_MS },
 ];
 
 export const PROMO_SCENE_NARRATIONS: Record<PromoSceneId, string> = {
-  hero: 'Ein Satz genügt. Das Design für deine Webseite entsteht live.',
+  hero: 'Ein Satz genügt. Das Design für deine Webseite entsteht live — und die KI steuert dabei direkt das gesamte Cockpit.',
   morphs: 'Aus einem Wunsch wird: Pixel, Retro, Sci-Fi — einfach alles.',
   features:
-    'Volle kreative Design-Freiheit: Völlig freie Entwürfe, echte Web-Bilder mit Effekten, eigene Bausteine und ein Zwei-Stufen-Check.',
+    'Volle kreative Design-Freiheit: Völlig freie Entwürfe, echte Web-Bilder, automatische Modus-Schalter und direkte Steuerung aller Webseiten-Funktionen per Chat.',
   settings:
     'So klappt es sofort: Öffne die Einstellungen. Über den direkten Link zu Google AI Studio erstellst du in unter einer Minute deinen eigenen Gemini API-Key und aktivierst die KI-Freiheit.',
   privacy:
     'Dein API-Key und alle anderen Daten liegen nur lokal in deinem Browser. Ich habe darauf keinen Zugriff. Nur private Dinge, die du im KI-Assistenten schreibst, gehen an die KI.',
-  cta: 'Bereit für dein erstes Webseiten-Design? Starte am besten jetzt mit komplettem Umfang — für alle gezeigten Freiheiten, oder einfach im Standard-Assistenten.',
+  cta: 'Bereit für dein erstes Webseiten-Design? Starte jetzt mit komplettem Umfang für alle gezeigten Freiheiten und die volle KI-Webseiten-Steuerung.',
 };
 
 /**

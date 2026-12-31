@@ -45,17 +45,18 @@ test('skip lock blocks skipping strictly until 10 seconds have elapsed', () => {
 
 test('active scene and local progress calculate cleanly', () => {
   assert.equal(getActivePromoSceneIndex(0), 0);
-  assert.equal(getActivePromoSceneIndex(5_000), 1);
-  assert.equal(getActivePromoSceneIndex(10_500), 2);
-  assert.equal(getActivePromoSceneIndex(21_500), 3);
-  assert.equal(getActivePromoSceneIndex(37_000), 4);
-  assert.equal(getActivePromoSceneIndex(49_500), 5);
+  assert.equal(getActivePromoSceneIndex(5_000), 0);
+  assert.equal(getActivePromoSceneIndex(9_500), 1);
+  assert.equal(getActivePromoSceneIndex(15_000), 2);
+  assert.equal(getActivePromoSceneIndex(30_000), 3);
+  assert.equal(getActivePromoSceneIndex(42_000), 4);
+  assert.equal(getActivePromoSceneIndex(55_000), 5);
   assert.equal(getActivePromoSceneIndex(PROMO_TOTAL_MS + 5_000), 5);
 
   assert.equal(getSceneLocalProgress(0, 0), 0);
-  assert.equal(getSceneLocalProgress(2_500, 0), 0.5);
-  assert.equal(getSceneLocalProgress(5_000, 0), 1);
-  assert.equal(getSceneLocalProgress(5_000, 1), 0);
+  assert.equal(getSceneLocalProgress(4_000, 0), 0.5);
+  assert.equal(getSceneLocalProgress(8_000, 0), 1);
+  assert.equal(getSceneLocalProgress(8_000, 1), 0);
   assert.equal(clampPromoTime(-100), 0);
   assert.equal(clampPromoTime(Number.NaN), 0);
 });
@@ -102,9 +103,7 @@ test('promo audio defaults to on and scene durations comfortably fit German spee
   assert.ok(privacyNarration.includes('ki-assistenten'));
   const ctaNarration = getPromoSceneNarration('cta').toLowerCase();
   assert.ok(ctaNarration.includes('komplettem umfang'));
-  assert.ok(
-    ctaNarration.indexOf('komplettem umfang') < ctaNarration.indexOf('standard-assistenten'),
-  );
+  assert.ok(ctaNarration.includes('ki-webseiten-steuerung'));
 });
 
 test('clampAdvanceAtSpeechBoundary waits before switching scene while narration is speaking', () => {
