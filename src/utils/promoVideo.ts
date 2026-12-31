@@ -1,9 +1,9 @@
 export const PROMO_STORAGE_KEY = 'stilmixer.ai-promo-seen.v1';
 export const PROMO_SKIP_LOCK_MS = 10_000;
-export const PROMO_TOTAL_MS = 34_000;
+export const PROMO_TOTAL_MS = 44_000;
 export const DEFAULT_PROMO_SOUND_ON = true;
 
-export type PromoSceneId = 'hero' | 'morphs' | 'features' | 'settings' | 'cta';
+export type PromoSceneId = 'hero' | 'morphs' | 'features' | 'settings' | 'privacy' | 'cta';
 
 export interface PromoScene {
   id: PromoSceneId;
@@ -17,7 +17,8 @@ export const PROMO_SCENES: PromoScene[] = [
   { id: 'morphs', label: 'Jede Welt', startMs: 5_500, endMs: 10_000 },
   { id: 'features', label: 'KI-Power', startMs: 10_000, endMs: 18_000 },
   { id: 'settings', label: 'Setup', startMs: 18_000, endMs: 26_000 },
-  { id: 'cta', label: 'Loslegen', startMs: 26_000, endMs: PROMO_TOTAL_MS },
+  { id: 'privacy', label: 'Datenschutz', startMs: 26_000, endMs: 36_000 },
+  { id: 'cta', label: 'Loslegen', startMs: 36_000, endMs: PROMO_TOTAL_MS },
 ];
 
 export const PROMO_SCENE_NARRATIONS: Record<PromoSceneId, string> = {
@@ -27,6 +28,8 @@ export const PROMO_SCENE_NARRATIONS: Record<PromoSceneId, string> = {
     'Volle kreative Freiheit — nicht nur Farben. Komplette eigene Seiten, echte Web-Bilder mit Effekten, eigene Bausteine und ein Zwei-Stufen-Check.',
   settings:
     'So klappt es sofort. Öffne die Einstellungen: Gemini API-Key eintragen, KI-Kreativ-Freiheit aktivieren und Modus sowie Design wählen.',
+  privacy:
+    'Dein API-Key und alle anderen Daten liegen nur lokal in deinem Browser. Ich habe darauf keinen Zugriff. Die Webseite ist also sicher und datenschutzfreundlich — nur private Dinge, die du im KI-Assistenten schreibst, gehen an die KI.',
   cta: 'Bereit für deine erste KI-Webseite? Starte jetzt den KI-Assistenten — oder direkt mit komplettem Umfang.',
 };
 

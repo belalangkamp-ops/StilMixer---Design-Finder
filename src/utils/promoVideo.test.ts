@@ -47,7 +47,8 @@ test('active scene and local progress calculate cleanly', () => {
   assert.equal(getActivePromoSceneIndex(10_000), 2);
   assert.equal(getActivePromoSceneIndex(18_000), 3);
   assert.equal(getActivePromoSceneIndex(26_000), 4);
-  assert.equal(getActivePromoSceneIndex(PROMO_TOTAL_MS + 5_000), 4);
+  assert.equal(getActivePromoSceneIndex(36_000), 5);
+  assert.equal(getActivePromoSceneIndex(PROMO_TOTAL_MS + 5_000), 5);
 
   assert.equal(getSceneLocalProgress(0, 0), 0);
   assert.equal(getSceneLocalProgress(2_750, 0), 0.5);
@@ -84,6 +85,10 @@ test('promo audio defaults to on and provides German narration for every scene',
     const narration = getPromoSceneNarration(scene.id);
     assert.ok(narration.length >= 25, `Narration too short for scene ${scene.id}`);
   }
+  const privacyNarration = getPromoSceneNarration('privacy').toLowerCase();
+  assert.ok(privacyNarration.includes('lokal'));
+  assert.ok(privacyNarration.includes('keinen zugriff'));
+  assert.ok(privacyNarration.includes('ki-assistenten'));
   assert.ok(getPromoSceneNarration('cta').includes('komplettem Umfang'));
 });
 

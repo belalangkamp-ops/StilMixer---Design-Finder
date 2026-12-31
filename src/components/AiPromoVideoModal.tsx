@@ -3,13 +3,16 @@ import {
   ArrowRight,
   Code2,
   Eye,
+  HardDrive,
   Image as ImageIcon,
   KeyRound,
   Layers,
   Lock,
+  MessageSquare,
   Pause,
   Play,
   RotateCcw,
+  ShieldCheck,
   Sparkles,
   Volume2,
   VolumeX,
@@ -317,7 +320,7 @@ export const AiPromoVideoModal: React.FC<AiPromoVideoModalProps> = ({
 
         const utterance = new SpeechSynthesisUtterance(text);
         utterance.lang = 'de-DE';
-        utterance.rate = sceneId === 'features' || sceneId === 'settings' ? 1.12 : 1.08;
+        utterance.rate = sceneId === 'features' || sceneId === 'settings' || sceneId === 'privacy' ? 1.12 : 1.08;
         utterance.pitch = 1.0;
         utterance.volume = 1.0;
 
@@ -419,7 +422,7 @@ export const AiPromoVideoModal: React.FC<AiPromoVideoModalProps> = ({
     if (!open || !soundOn || !playing) return;
     if (prevSceneRef.current !== activeSceneIndex) {
       prevSceneRef.current = activeSceneIndex;
-      const tones = [330, 440, 523.25, 493.88, 659.25];
+      const tones = [330, 440, 523.25, 493.88, 587.33, 659.25];
       playSubtleChime(audioCtxRef, tones[activeSceneIndex] ?? 440, 0.34);
     }
   }, [open, soundOn, playing, activeSceneIndex]);
@@ -901,7 +904,82 @@ export const AiPromoVideoModal: React.FC<AiPromoVideoModalProps> = ({
             </div>
           )}
 
-          {/* SZENE 5: Finale & Start (26 - 34s) */}
+          {/* SZENE 5: Sicherheit & Datenschutz (26 - 36s) */}
+          {activeScene.id === 'privacy' && (
+            <div key="privacy" className="w-full max-w-4xl flex flex-col items-center gap-5">
+              <div className="text-center space-y-2">
+                <div className="sm-promo-pop inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/45 text-[11px] font-bold uppercase tracking-[0.18em] text-emerald-200">
+                  <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Sicherheit &amp; Datenschutz</span>
+                </div>
+                <h2 className="sm-promo-pop font-display-ui text-3xl sm:text-4xl font-extrabold tracking-tight leading-tight">
+                  Alles bleibt{' '}
+                  <span className="bg-gradient-to-r from-emerald-300 via-cyan-300 to-violet-300 bg-clip-text text-transparent">
+                    nur lokal bei dir.
+                  </span>
+                </h2>
+                <p className="text-xs sm:text-sm text-white/75 max-w-2xl mx-auto leading-relaxed">
+                  Ich habe keinen Zugriff auf deinen API-Key oder deine gespeicherten Daten — die Webseite läuft sicher direkt in deinem Browser.
+                </p>
+              </div>
+
+              <div className="w-full grid grid-cols-1 md:grid-cols-3 gap-3.5 text-left">
+                {[
+                  {
+                    icon: HardDrive,
+                    border: 'border-emerald-400/40 from-emerald-500/20 to-cyan-500/10',
+                    iconColor: 'text-emerald-300',
+                    title: 'API-Key & Daten lokal',
+                    desc: 'Dein API-Key, Favoriten, KI-Chats und Einstellungen liegen ausschließlich lokal in deinem Browser.',
+                    badge: 'Nur auf deinem Gerät',
+                    threshold: 0,
+                  },
+                  {
+                    icon: ShieldCheck,
+                    border: 'border-cyan-400/40 from-cyan-500/20 to-blue-500/10',
+                    iconColor: 'text-cyan-300',
+                    title: 'Kein Zugriff durch mich',
+                    desc: 'Weder ich noch die Webseite greifen auf deinen Key oder deine gespeicherten Projekte zu.',
+                    badge: 'Sicher & privat',
+                    threshold: 0.22,
+                  },
+                  {
+                    icon: MessageSquare,
+                    border: 'border-amber-400/40 from-amber-500/20 to-rose-500/10',
+                    iconColor: 'text-amber-300',
+                    title: 'Hinweis zum KI-Chat',
+                    desc: 'Nur Inhalte, die du selbst im KI-Assistenten schreibst, werden direkt an Gemini übermittelt.',
+                    badge: 'Gut zu wissen',
+                    threshold: 0.44,
+                  },
+                ].map((card) => {
+                  const Icon = card.icon;
+                  const visible = sceneProgress >= card.threshold;
+                  return (
+                    <div
+                      key={card.title}
+                      className={`rounded-2xl border bg-gradient-to-br ${card.border} backdrop-blur-md p-4 transition-all duration-500 ${
+                        visible ? 'opacity-100 translate-y-0 scale-100' : 'opacity-0 translate-y-4 scale-95'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2 mb-3">
+                        <div className="w-10 h-10 rounded-xl bg-black/35 border border-white/15 flex items-center justify-center">
+                          <Icon className={`w-5 h-5 ${card.iconColor}`} aria-hidden="true" />
+                        </div>
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/15 text-white/90 whitespace-nowrap">
+                          {card.badge}
+                        </span>
+                      </div>
+                      <h3 className="font-display-ui text-sm sm:text-base font-bold text-white">{card.title}</h3>
+                      <p className="text-[11.5px] sm:text-xs text-white/75 leading-relaxed mt-1.5">{card.desc}</p>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* SZENE 6: Finale & Start (36 - 44s) */}
           {activeScene.id === 'cta' && (
             <div key="cta" className="w-full max-w-3xl text-center flex flex-col items-center gap-5">
               <div className="sm-promo-pop w-16 h-16 rounded-2xl sm-ai-hero-btn flex items-center justify-center shadow-2xl">
@@ -967,7 +1045,7 @@ export const AiPromoVideoModal: React.FC<AiPromoVideoModalProps> = ({
         {/* Untere Video-Steuerung: Kapitel-Zeitleiste + Play/Pause */}
         <div className="relative z-20 px-4 sm:px-6 pb-4 pt-2 bg-gradient-to-t from-black/75 via-black/40 to-transparent space-y-2.5">
           {/* Segmentierte Fortschrittsleiste */}
-          <div className="grid grid-cols-5 gap-1.5">
+          <div className="grid grid-cols-6 gap-1.5">
             {PROMO_SCENES.map((scene, idx) => {
               const fill =
                 idx < activeSceneIndex
