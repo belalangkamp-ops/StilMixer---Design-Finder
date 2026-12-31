@@ -26,7 +26,10 @@ import { getMediumModeBlocks } from './data/mediumMode';
 import { getSimpleModeBlocks } from './data/simpleMode';
 import { DEMO_TEMPLATE_LIST } from './data/templates';
 import {
+  AiCreationsState,
+  AiFreedomSettings,
   AiMixSuggestion,
+  AiWebImage,
   AppearanceMode,
   AssistantMessage,
   BacklogBlockItem,
@@ -38,6 +41,14 @@ import {
   ReferenceImage,
   SavedMix,
 } from './types/style';
+import {
+  clearStoredAiCreations,
+  EMPTY_AI_CREATIONS,
+  loadAiCreations,
+  loadAiFreedomSettings,
+  saveAiCreations,
+  saveAiFreedomSettings,
+} from './utils/aiCreations';
 import {
   applyAppearanceSwitch,
   generateRandomMix,
@@ -173,6 +184,18 @@ export default function App() {
   const [favorites, setFavorites] = useState<SavedMix[]>(() => loadFavorites());
   const [referenceImages, setReferenceImages] = useState<ReferenceImage[]>(() => loadReferenceImages());
   const [missingBlocks, setMissingBlocks] = useState<BacklogBlockItem[]>(() => loadMissingBlocks());
+  const [aiFreedomSettings, setAiFreedomSettings] = useState<AiFreedomSettings>(() =>
+    loadAiFreedomSettings(),
+  );
+  const [aiCreations, setAiCreations] = useState<AiCreationsState>(() =>
+    loadAiFreedomSettings().persistLocally ? loadAiCreations() : { ...EMPTY_AI_CREATIONS },
+  );
+  const [useCustomLayout, setUseCustomLayout] = useState<boolean>(() => {
+    const settings = loadAiFreedomSettings();
+    if (!settings.persistLocally) return false;
+    const saved = loadAiCreations();
+    return saved.customLayouts.length > 0 && Boolean(saved.activeLayoutId);
+  });
   const [assistantMessages, setAssistantMessages] = useState<AssistantMessage[]>([]);
   const [favoritesOpen, setFavoritesOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
@@ -463,6 +486,21 @@ export default function App() {
     setMissingBlocks((prev) => prev.filter((item) => item.status !== 'done'));
   };
 
+  useEffect(() => {
+    saveAiFreedomSettings(aiFreedomSettings);
+    if (!aiFreedomSettings.persistLocally) {
+      clearStoredAiCreations();
+    } else {
+      saveAiCreations(aiCreations);
+    }
+  }, [aiFreedomSettings, aiCreations]);
+
+  const handleClearAiCreations = () => {
+    setAiCreations({ ...EMPTY_AI_CREATIONS });
+    setUseCustomLayout(false);
+    clearStoredAiCreations();
+  };
+
   const handleApplyAiSuggestion = (suggestion: AiMixSuggestion) => {
     if (suggestion.selectedIds.length > 0) {
       const nextAppearance = suggestion.appearance ?? previewAppearance;
@@ -479,7 +517,66 @@ export default function App() {
     if (suggestion.colorFocus) {
       setColorFocus(suggestion.colorFocus);
     }
+    if (
+      suggestion.customTheme ||
+      suggestion.customLayout ||
+      (suggestion.customBlocks && suggestion.customBlocks.length > 0) ||
+      (suggestion.webImages && suggestion.webImages.length > 0)
+    ) {
+      setAiCreations((prev) => {
+        const nextLayouts = suggestion.customLayout
+          ? [
+              suggestion.customLayout,
+              ...prev.customLayouts.filter((l) => l.id !== suggestion.customLayout!.id),
+            ].slice(0, 6)
+          : prev.customLayouts;
+
+        const nextBlocks =
+          suggestion.customBlocks && suggestion.customBlocks.length > 0
+            ? [
+                ...suggestion.customBlocks,
+                ...prev.customBlocks.filter(
+                  (existing) => !suggestion.customBlocks!.some((n) => n.id === existing.id),
+                ),
+              ].slice(0, 12)
+            : prev.customBlocks;
+
+        const nextImages =
+          suggestion.webImages && suggestion.webImages.length > 0
+            ? [
+                ...suggestion.webImages,
+                ...prev.webImages.filter(
+                  (existing) => !suggestion.webImages!.some((n) => n.id === existing.id),
+                ),
+              ].slice(0, 10)
+            : prev.webImages;
+
+        return {
+          themeEnabled: suggestion.customTheme ? true : prev.themeEnabled,
+          customTheme: suggestion.customTheme ?? prev.customTheme,
+          customLayouts: nextLayouts,
+          activeLayoutId: suggestion.customLayout ? suggestion.customLayout.id : prev.activeLayoutId,
+          customBlocks: nextBlocks,
+          webImages: nextImages,
+          updatedAt: Date.now(),
+        };
+      });
+      if (suggestion.customLayout) {
+        setUseCustomLayout(true);
+      }
+    }
   };
+
+  const aiCreationsSummaryText = [
+    aiCreations.customTheme ? `Look="${aiCreations.customTheme.name}"` : '',
+    aiCreations.customLayouts[0] ? `Aufbau="${aiCreations.customLayouts[0].tabLabel}"` : '',
+    aiCreations.customBlocks.length > 0
+      ? `KI-Bausteine=[${aiCreations.customBlocks.map((b) => b.name).join(', ')}]`
+      : '',
+    aiCreations.webImages.length > 0 ? `Bilder=${aiCreations.webImages.length}` : '',
+  ]
+    .filter(Boolean)
+    .join(', ');
 
   const handleSaveUserApiKey = (nextKey: string) => {
     const saved = saveUserApiKey(nextKey);
@@ -864,15 +961,18 @@ export default function App() {
         >
           {/* Werkzeugleiste über der Vorschau */}
           <div className="px-4 py-2.5 bg-white/60 dark:bg-slate-950/45 border-b border-slate-200/80 dark:border-white/10 flex flex-wrap items-center justify-between gap-2.5 transition-colors">
-            {/* Demo-Inhalt Umschalter */}
+            {/* Demo-Inhalt Umschalter inkl. KI-Aufbau Tab */}
             <div className="flex items-center gap-1 bg-slate-100/90 dark:bg-slate-800/75 p-0.5 rounded-xl border border-slate-200/70 dark:border-white/10 overflow-x-auto sm-scroll">
               {DEMO_TEMPLATE_LIST.map((tpl) => {
-                const active = templateId === tpl.id;
+                const active = !useCustomLayout && templateId === tpl.id;
                 return (
                   <button
                     key={tpl.id}
                     type="button"
-                    onClick={() => setTemplateId(tpl.id)}
+                    onClick={() => {
+                      setUseCustomLayout(false);
+                      setTemplateId(tpl.id);
+                    }}
                     aria-pressed={active}
                     className={`px-2.5 py-1 text-[11px] font-medium rounded-lg whitespace-nowrap transition-all cursor-pointer ${
                       active
@@ -881,6 +981,31 @@ export default function App() {
                     }`}
                   >
                     {tpl.label}
+                  </button>
+                );
+              })}
+
+              {aiCreations.customLayouts.map((layout) => {
+                const active = useCustomLayout && aiCreations.activeLayoutId === layout.id;
+                return (
+                  <button
+                    key={layout.id}
+                    type="button"
+                    data-testid="template-ai-layout-tab"
+                    onClick={() => {
+                      setAiCreations((prev) => ({ ...prev, activeLayoutId: layout.id }));
+                      setUseCustomLayout(true);
+                    }}
+                    aria-pressed={active}
+                    title={`KI-Aufbau: ${layout.tabLabel}`}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded-lg whitespace-nowrap transition-all cursor-pointer ${
+                      active
+                        ? 'sm-rgb-btn-primary'
+                        : 'text-violet-700 dark:text-violet-300 hover:bg-violet-500/15'
+                    }`}
+                  >
+                    <Sparkles className="w-3 h-3 shrink-0" aria-hidden="true" />
+                    <span>KI: {layout.tabLabel}</span>
                   </button>
                 );
               })}
@@ -1082,6 +1207,8 @@ export default function App() {
               templateId={templateId}
               deviceMode={isSimple ? 'desktop' : deviceMode}
               appearance={previewAppearance}
+              aiCreations={aiCreations}
+              useCustomLayout={useCustomLayout}
             />
           </div>
         </section>
@@ -1099,6 +1226,49 @@ export default function App() {
             onToggleBlock={toggleBlock}
             colorFocus={colorFocus}
             onChangeColorFocus={setColorFocus}
+            aiCreations={aiCreations}
+            onToggleAiTheme={() =>
+              setAiCreations((prev) => ({ ...prev, themeEnabled: !prev.themeEnabled }))
+            }
+            onRemoveAiTheme={() =>
+              setAiCreations((prev) => ({ ...prev, customTheme: null, themeEnabled: false }))
+            }
+            onToggleAiBlock={(blockId) =>
+              setAiCreations((prev) => ({
+                ...prev,
+                customBlocks: prev.customBlocks.map((b) =>
+                  b.id === blockId ? { ...b, enabled: !b.enabled } : b,
+                ),
+              }))
+            }
+            onDeleteAiBlock={(blockId) =>
+              setAiCreations((prev) => ({
+                ...prev,
+                customBlocks: prev.customBlocks.filter((b) => b.id !== blockId),
+              }))
+            }
+            onUpdateAiImage={(imageId: string, patch: Partial<AiWebImage>) =>
+              setAiCreations((prev) => ({
+                ...prev,
+                webImages: prev.webImages.map((img) =>
+                  img.id === imageId ? { ...img, ...patch } : img,
+                ),
+              }))
+            }
+            onDeleteAiImage={(imageId) =>
+              setAiCreations((prev) => ({
+                ...prev,
+                webImages: prev.webImages.filter((img) => img.id !== imageId),
+              }))
+            }
+            onAddAiImage={(image: AiWebImage) =>
+              setAiCreations((prev) => ({
+                ...prev,
+                webImages: [image, ...prev.webImages].slice(0, 10),
+              }))
+            }
+            onClearAiCreations={handleClearAiCreations}
+            onOpenAssistant={() => setAssistantOpen(true)}
           />
         </div>
       </main>
@@ -1152,6 +1322,15 @@ export default function App() {
         onClearUserApiKey={handleClearUserApiKey}
         hasServerKey={hasServerKey}
         focusSection={settingsFocusSection}
+        aiFreedomSettings={aiFreedomSettings}
+        onChangeAiFreedomSettings={setAiFreedomSettings}
+        aiCreationsSummary={{
+          layouts: aiCreations.customLayouts.length,
+          blocks: aiCreations.customBlocks.length,
+          images: aiCreations.webImages.length,
+          hasTheme: Boolean(aiCreations.customTheme),
+        }}
+        onClearAiCreations={handleClearAiCreations}
       />
 
       {/* Vollbild-Ansicht der Demo-Webseite mit dezentem Beenden- & KI-Assistent-Knopf */}
@@ -1169,6 +1348,8 @@ export default function App() {
             templateId={templateId}
             deviceMode="desktop"
             appearance={previewAppearance}
+            aiCreations={aiCreations}
+            useCustomLayout={useCustomLayout}
             fullscreen
           />
 
@@ -1235,6 +1416,8 @@ export default function App() {
         open={assistantOpen}
         onClose={() => setAssistantOpen(false)}
         activeIds={activeIds}
+        colorFocus={colorFocus}
+        mode={mode}
         templateId={templateId}
         previewAppearance={previewAppearance}
         messages={assistantMessages}
@@ -1247,6 +1430,8 @@ export default function App() {
         hasServerKey={hasServerKey}
         apiKeyChecked={apiKeyChecked}
         onOpenApiKeySettings={handleOpenApiKeySettings}
+        freedomSettings={aiFreedomSettings}
+        aiCreationsSummary={aiCreationsSummaryText}
         variant={previewFullscreen ? 'drawer' : 'modal'}
       />
 

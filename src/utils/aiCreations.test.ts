@@ -1,0 +1,276 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  EMPTY_AI_CREATIONS,
+  isSafeHttpsImageUrl,
+  resolveEffectiveAiTheme,
+  sanitizeAiCustomBlocks,
+  sanitizeAiCustomLayout,
+  sanitizeAiCustomTheme,
+  sanitizeAiImageRequests,
+  sanitizeAiWebImage,
+  sanitizeCssColor,
+  sanitizeSlugId,
+} from './aiCreations';
+
+describe('isSafeHttpsImageUrl', () => {
+  it('allows valid public HTTPS URLs', () => {
+    assert.equal(isSafeHttpsImageUrl('https://upload.wikimedia.org/wikipedia/commons/a/ab/Forest.jpg'), true);
+    assert.equal(isSafeHttpsImageUrl('https://example.org/image.webp?w=960'), true);
+  });
+
+  it('rejects non-HTTPS schemes, credentials, and private/local hosts', () => {
+    assert.equal(isSafeHttpsImageUrl('http://upload.wikimedia.org/a.jpg'), false);
+    assert.equal(isSafeHttpsImageUrl('javascript:alert(1)'), false);
+    assert.equal(isSafeHttpsImageUrl('data:image/png;base64,AAAA'), false);
+    assert.equal(isSafeHttpsImageUrl('https://user:pass@example.org/a.jpg'), false);
+    assert.equal(isSafeHttpsImageUrl('https://localhost/a.jpg'), false);
+    assert.equal(isSafeHttpsImageUrl('https://127.0.0.1/a.jpg'), false);
+    assert.equal(isSafeHttpsImageUrl('https://192.168.1.10/a.jpg'), false);
+    assert.equal(isSafeHttpsImageUrl('https://10.0.0.5/a.jpg'), false);
+    assert.equal(isSafeHttpsImageUrl('https://172.16.0.1/a.jpg'), false);
+    assert.equal(isSafeHttpsImageUrl('https://[::1]/a.jpg'), false);
+    assert.equal(isSafeHttpsImageUrl(''), false);
+    assert.equal(isSafeHttpsImageUrl(null), false);
+  });
+});
+
+describe('sanitizeCssColor', () => {
+  it('accepts safe color formats', () => {
+    assert.equal(sanitizeCssColor('#3b82f6', '#000'), '#3b82f6');
+    assert.equal(sanitizeCssColor('#abc', '#000'), '#abc');
+    assert.equal(sanitizeCssColor('rgba(255, 255, 255, 0.5)', '#000'), 'rgba(255, 255, 255, 0.5)');
+    assert.equal(sanitizeCssColor('hsl(120, 60%, 40%)', '#000'), 'hsl(120, 60%, 40%)');
+    assert.equal(sanitizeCssColor('transparent', '#000'), 'transparent');
+  });
+
+  it('rejects CSS injection strings and falls back', () => {
+    assert.equal(sanitizeCssColor('red; background:url(https://evil.test)', '#112233'), '#112233');
+    assert.equal(sanitizeCssColor('expression(alert(1))', '#112233'), '#112233');
+    assert.equal(sanitizeCssColor('var(--secret)', '#112233'), '#112233');
+    assert.equal(sanitizeCssColor(123, '#112233'), '#112233');
+  });
+});
+
+describe('sanitizeSlugId', () => {
+  it('normalizes names into clean slug IDs', () => {
+    assert.equal(sanitizeSlugId('Minecraft Inventar!', 'ki'), 'minecraft-inventar');
+  });
+});
+
+describe('sanitizeAiCustomTheme', () => {
+  it('clamps numeric fields and falls back on unknown enums or bad colors', () => {
+    const theme = sanitizeAiCustomTheme({
+      name: 'Minecraft Wald',
+      bg: 'url(evil)',
+      bgSize: 999,
+      surfaceBorderWidth: 50,
+      cardRadius: -5,
+      buttonRadius: 5000,
+      windowChrome: 'unknown-chrome',
+      bgPattern: 'invalid-pattern',
+      fontFamily: 'comic-sans-evil',
+      pixelated: true,
+    });
+
+    assert.ok(theme);
+    assert.equal(theme.name, 'Minecraft Wald');
+    assert.equal(theme.bg, '#1e293b');
+    assert.equal(theme.bgSize, 160);
+    assert.equal(theme.surfaceBorderWidth, 8);
+    assert.equal(theme.cardRadius, 0);
+    assert.equal(theme.buttonRadius, 999);
+    assert.equal(theme.windowChrome, 'default');
+    assert.equal(theme.bgPattern, 'none');
+    assert.equal(theme.fontFamily, 'sans');
+    assert.equal(theme.pixelated, true);
+  });
+
+  it('returns null without a valid name', () => {
+    assert.equal(sanitizeAiCustomTheme({}), null);
+    assert.equal(sanitizeAiCustomTheme(null), null);
+  });
+});
+
+describe('sanitizeAiCustomBlocks', () => {
+  it('deduplicates IDs and sanitizes cssEffect patches', () => {
+    const blocks = sanitizeAiCustomBlocks([
+      {
+        id: 'pixel-rahmen',
+        name: 'Pixel-Rahmen',
+        cssEffect: {
+          windowChrome: 'minecraft',
+          accent: '#22c55e',
+          pixelated: true,
+        },
+      },
+      {
+        id: 'pixel-rahmen',
+        name: 'Duplikat',
+      },
+      {
+        name: 'Falscher Effekt',
+        enabled: false,
+        cssEffect: {
+          accent: 'javascript:bad',
+          cardShadow: 'nope',
+        },
+      },
+    ]);
+
+    assert.equal(blocks.length, 2);
+    assert.equal(blocks[0].id, 'pixel-rahmen');
+    assert.equal(blocks[0].enabled, true);
+    assert.equal(blocks[0].cssEffect?.windowChrome, 'minecraft');
+    assert.equal(blocks[1].enabled, false);
+    assert.equal(blocks[1].cssEffect?.accent, '#22c55e');
+    assert.equal(blocks[1].cssEffect?.cardShadow, 'soft');
+  });
+});
+
+describe('sanitizeAiCustomLayout', () => {
+  it('keeps valid sections and drops invalid or empty sections', () => {
+    const layout = sanitizeAiCustomLayout({
+      tabLabel: 'Minecraft',
+      brand: 'BlockWelt',
+      navLinks: ['Start', 'Inventar'],
+      sections: [
+        { type: 'hero', title: 'Willkommen in BlockWelt', subtitle: 'Baue alles', primaryBtn: 'Spielen' },
+        {
+          type: 'inventory',
+          heading: 'Hotbar',
+          slots: [
+            { icon: '⛏', label: 'Spitzhacke', count: 1, rarity: 'rare', active: true },
+            { label: '' },
+          ],
+        },
+        { type: 'cards', items: [] },
+        { type: 'unknown-section', title: 'Ignorieren' },
+        {
+          type: 'form',
+          title: 'Server beitreten',
+          submitLabel: 'Mitmachen',
+        },
+      ],
+    });
+
+    assert.ok(layout);
+    assert.equal(layout.tabLabel, 'Minecraft');
+    assert.equal(layout.sections.length, 3);
+    assert.equal(layout.sections[0].type, 'hero');
+    assert.equal(layout.sections[1].type, 'inventory');
+    if (layout.sections[1].type === 'inventory') {
+      assert.equal(layout.sections[1].slots.length, 1);
+      assert.equal(layout.sections[1].slots[0].rarity, 'rare');
+    }
+    assert.equal(layout.sections[2].type, 'form');
+  });
+
+  it('returns null when tabLabel or valid sections are missing', () => {
+    assert.equal(sanitizeAiCustomLayout({ tabLabel: 'Leer', sections: [] }), null);
+    assert.equal(sanitizeAiCustomLayout({ tabLabel: '', sections: [{ type: 'hero', title: 'Hi' }] }), null);
+  });
+});
+
+describe('sanitizeAiImageRequests and sanitizeAiWebImage', () => {
+  it('clamps numeric settings and deduplicates image requests', () => {
+    const reqs = sanitizeAiImageRequests([
+      {
+        id: 'wald-bg',
+        query: 'forest landscape',
+        placement: 'background',
+        frame: 'pixel',
+        opacity: 0.01,
+        blur: 99,
+        rotation: -45,
+        widthPercent: 5,
+      },
+      {
+        id: 'wald-bg',
+        query: 'duplicate forest',
+      },
+    ]);
+
+    assert.equal(reqs.length, 1);
+    assert.equal(reqs[0].opacity, 0.08);
+    assert.equal(reqs[0].blur, 20);
+    assert.equal(reqs[0].rotation, -12);
+    assert.equal(reqs[0].widthPercent, 20);
+  });
+
+  it('drops unsafe web image URLs and preserves safe styled images', () => {
+    assert.equal(sanitizeAiWebImage({ url: 'http://insecure.test/a.jpg', query: 'x' }), null);
+    assert.equal(sanitizeAiWebImage({ url: 'https://127.0.0.1/a.jpg', query: 'x' }), null);
+
+    const img = sanitizeAiWebImage({
+      id: 'hero-wald',
+      url: 'https://upload.wikimedia.org/wikipedia/commons/a/ab/Forest.jpg',
+      query: 'forest',
+      opacity: 2,
+      blur: -3,
+      rotation: 90,
+      frame: 'wooden',
+    });
+
+    assert.ok(img);
+    assert.equal(img.opacity, 1);
+    assert.equal(img.blur, 0);
+    assert.equal(img.rotation, 12);
+    assert.equal(img.frame, 'wooden');
+  });
+});
+
+describe('resolveEffectiveAiTheme', () => {
+  it('applies enabled custom block cssEffect patches and ignores disabled ones', () => {
+    const baseTheme = sanitizeAiCustomTheme({
+      name: 'Basis',
+      windowChrome: 'default',
+      accent: '#06b6d4',
+      pixelated: false,
+    });
+    assert.ok(baseTheme);
+
+    const effective = resolveEffectiveAiTheme({
+      ...EMPTY_AI_CREATIONS,
+      themeEnabled: true,
+      customTheme: baseTheme,
+      customBlocks: [
+        {
+          id: 'b1',
+          name: 'Minecraft Chrome',
+          description: 'Pixel-Fenster',
+          category: 'KI',
+          enabled: true,
+          accentColor: '#22c55e',
+          cssEffect: { windowChrome: 'minecraft', pixelated: true },
+        },
+        {
+          id: 'b2',
+          name: 'Deaktiviert',
+          description: 'Soll ignoriert werden',
+          category: 'KI',
+          enabled: false,
+          accentColor: '#ef4444',
+          cssEffect: { accent: '#ef4444', windowChrome: 'comic' },
+        },
+      ],
+    });
+
+    assert.ok(effective);
+    assert.equal(effective.windowChrome, 'minecraft');
+    assert.equal(effective.pixelated, true);
+    assert.equal(effective.accent, '#06b6d4');
+  });
+
+  it('returns null when themeEnabled is false', () => {
+    const baseTheme = sanitizeAiCustomTheme({ name: 'Basis' });
+    assert.equal(
+      resolveEffectiveAiTheme({
+        ...EMPTY_AI_CREATIONS,
+        themeEnabled: false,
+        customTheme: baseTheme,
+      }),
+      null,
+    );
+  });
+});

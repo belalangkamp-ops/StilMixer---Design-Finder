@@ -1,11 +1,24 @@
 import {
+  AiFreedomSettings,
   AiMixSuggestion,
   AppearanceMode,
   DemoTemplateId,
+  PreviewSnapshotPayload,
   StyleBlock,
   StyleCategory,
 } from '../types/style';
+import {
+  resolveImageRequestsInBrowser,
+  sanitizeAiCustomBlocks,
+  sanitizeAiCustomLayout,
+  sanitizeAiCustomTheme,
+  sanitizeAiImageRequests,
+  sanitizeAiWebImage,
+} from './aiCreations';
 import { sanitizeAiMixResponse } from './missingBlocks';
+
+export const DEFAULT_REFINE_PROMPT =
+  'Schau dir das neue Vorschaubild genau an und verbessere das Design passend zu meinem ursprünglichen Wunsch: Entferne alles Überladene oder Unruhige, sorge für starken Kontrast, klare Lesbarkeit und stimmige Abstände, behalte den Charakter und feile den Baustein-Mix gezielt nach.';
 
 export const GEMINI_API_KEY_STORAGE_KEY = 'stilmixer.gemini-api-key.v1';
 
@@ -50,6 +63,208 @@ export interface AiRecommendRequestInput {
   activeIds: string[];
   currentTemplateId: DemoTemplateId;
   currentAppearance: AppearanceMode;
+  previewImage?: PreviewSnapshotPayload;
+  isRefinementPass?: boolean;
+  freedomSettings?: Pick<
+    AiFreedomSettings,
+    'allowCustomLook' | 'allowWebImages' | 'allowCustomBlocks'
+  >;
+  aiCreationsSummary?: string;
+}
+
+export function buildAiResponseSchema(
+  freedom: { allowCustomLook: boolean; allowWebImages: boolean; allowCustomBlocks: boolean } = {
+    allowCustomLook: true,
+    allowWebImages: true,
+    allowCustomBlocks: true,
+  },
+) {
+  const properties: Record<string, unknown> = {
+    ...(AI_RESPONSE_SCHEMA.properties as Record<string, unknown>),
+  };
+
+  if (freedom.allowCustomLook) {
+    properties.customTheme = {
+      type: 'object',
+      description: 'Optionaler komplett eigener Look außerhalb der Bausteine (z. B. Minecraft, Retro-OS, Terminal, Comic).',
+      properties: {
+        name: { type: 'string' },
+        summary: { type: 'string' },
+        bg: { type: 'string' },
+        bgPattern: { type: 'string' },
+        bgPatternColor: { type: 'string' },
+        bgSize: { type: 'number' },
+        surface: { type: 'string' },
+        surfaceAlt: { type: 'string' },
+        surfaceBorder: { type: 'string' },
+        surfaceBorderWidth: { type: 'number' },
+        surfaceBorderStyle: { type: 'string' },
+        windowChrome: { type: 'string' },
+        cardShadow: { type: 'string' },
+        cardRadius: { type: 'number' },
+        buttonRadius: { type: 'number' },
+        buttonStyle: { type: 'string' },
+        text: { type: 'string' },
+        muted: { type: 'string' },
+        accent: { type: 'string' },
+        accent2: { type: 'string' },
+        accentText: { type: 'string' },
+        fontFamily: { type: 'string' },
+        headingTransform: { type: 'string' },
+        pixelated: { type: 'boolean' },
+        letterSpacing: { type: 'number' },
+        navStyle: { type: 'string' },
+        extraEffect: { type: 'string' },
+      },
+      required: ['name', 'bg', 'surface', 'surfaceBorder', 'windowChrome', 'text', 'accent', 'fontFamily'],
+    };
+
+    properties.customLayout = {
+      type: 'object',
+      description: 'Optionaler komplett eigener Seitenaufbau für den Tab „KI-Aufbau“.',
+      properties: {
+        id: { type: 'string' },
+        tabLabel: { type: 'string' },
+        brand: { type: 'string' },
+        badge: { type: 'string' },
+        navLinks: { type: 'array', items: { type: 'string' } },
+        navCta: { type: 'string' },
+        footerNote: { type: 'string' },
+        sections: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              type: { type: 'string' },
+              badge: { type: 'string' },
+              title: { type: 'string' },
+              subtitle: { type: 'string' },
+              heading: { type: 'string' },
+              body: { type: 'string' },
+              text: { type: 'string' },
+              accentLabel: { type: 'string' },
+              icon: { type: 'string' },
+              primaryBtn: { type: 'string' },
+              secondaryBtn: { type: 'string' },
+              buttonLabel: { type: 'string' },
+              imageId: { type: 'string' },
+              columns: { type: 'number' },
+              bullets: { type: 'array', items: { type: 'string' } },
+              items: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    kicker: { type: 'string' },
+                    title: { type: 'string' },
+                    text: { type: 'string' },
+                    meta: { type: 'string' },
+                    badge: { type: 'string' },
+                    icon: { type: 'string' },
+                    imageId: { type: 'string' },
+                    caption: { type: 'string' },
+                    tag: { type: 'string' },
+                    value: { type: 'string' },
+                    label: { type: 'string' },
+                    step: { type: 'string' },
+                  },
+                },
+              },
+              slots: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    icon: { type: 'string' },
+                    label: { type: 'string' },
+                    value: { type: 'string' },
+                    count: { type: 'number' },
+                    active: { type: 'boolean' },
+                    rarity: { type: 'string' },
+                  },
+                },
+              },
+              fieldLabel: { type: 'string' },
+              placeholder: { type: 'string' },
+              emailLabel: { type: 'string' },
+              submitLabel: { type: 'string' },
+              successText: { type: 'string' },
+            },
+            required: ['type'],
+          },
+        },
+      },
+      required: ['tabLabel', 'brand', 'sections'],
+    };
+  }
+
+  if (freedom.allowCustomBlocks) {
+    properties.customBlocks = {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          id: { type: 'string' },
+          name: { type: 'string' },
+          description: { type: 'string' },
+          category: { type: 'string' },
+          replaces: { type: 'string' },
+          accentColor: { type: 'string' },
+          cssEffect: {
+            type: 'object',
+            properties: {
+              bgPattern: { type: 'string' },
+              windowChrome: { type: 'string' },
+              extraEffect: { type: 'string' },
+              fontFamily: { type: 'string' },
+              pixelated: { type: 'boolean' },
+              buttonStyle: { type: 'string' },
+              cardShadow: { type: 'string' },
+              accent: { type: 'string' },
+              surfaceBorder: { type: 'string' },
+            },
+          },
+        },
+        required: ['name', 'description'],
+      },
+    };
+  }
+
+  if (freedom.allowWebImages) {
+    properties.imageRequests = {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          id: { type: 'string' },
+          query: { type: 'string' },
+          alt: { type: 'string' },
+          placement: { type: 'string' },
+          frame: { type: 'string' },
+          borderColor: { type: 'string' },
+          borderRadius: { type: 'number' },
+          opacity: { type: 'number' },
+          blur: { type: 'number' },
+          grayscale: { type: 'number' },
+          saturate: { type: 'number' },
+          contrast: { type: 'number' },
+          brightness: { type: 'number' },
+          pixelated: { type: 'boolean' },
+          shadow: { type: 'string' },
+          overlayTint: { type: 'string' },
+          rotation: { type: 'number' },
+          widthPercent: { type: 'number' },
+        },
+        required: ['id', 'query', 'alt', 'placement'],
+      },
+    };
+  }
+
+  return {
+    type: 'object',
+    properties,
+    required: ['reply', 'selectedIds', 'missingBlocks'],
+  };
 }
 
 export const AI_RESPONSE_SCHEMA = {
@@ -62,7 +277,7 @@ export const AI_RESPONSE_SCHEMA = {
     selectedIds: {
       type: 'array',
       items: { type: 'string' },
-      description: 'Nur exakte IDs aus dem Katalog (3–14 Stück). Nie erfinden.',
+      description: 'Nur exakte IDs aus dem Katalog (ideal 5–9 harmonische Stück, max. 12). Nie erfinden.',
     },
     templateId: {
       type: 'string',
@@ -184,25 +399,101 @@ export function buildAiPromptParts(input: AiRecommendRequestInput): {
     .map((c) => `${c.id}(${c.label}):${c.subgroups.map((s) => s.id).join(',')}`)
     .join('\n');
 
-  const systemInstruction = [
+  const rules = [
     'Du bist der freundliche Design-Assistent von StyleMixer (StilMixer).',
     'Regeln:',
-    '1. Prüfe den gesamten Katalog und baue einen harmonischen Mix (3–14 Bausteine) für den Nutzerwunsch.',
-    '2. `selectedIds` darf NUR exakte IDs aus dem Katalog enthalten. Niemals IDs erfinden.',
-    '3. Echte Lücken (fehlende Sticker, Effekte, Hintergründe, Stile, Schriften) separat in `missingBlocks` eintragen (name, category=categoryId, subgroup=subgroupId, description, reason). Sonst `[]`.',
-    '4. Falls `missingBlocks` nicht leer ist, erwähne sie kurz in `reply` (auf die Ideen-Liste gesetzt).',
-    '5. `appearance` (light|dark, nur Demo-Webseite) konsistent zu Polaritäts-Bausteinen (`col-light` vs. `col-dark`/`col-oled`). Passende `templateId` und optional `colorFocus`.',
-    '6. Antworte kurz, freundlich und auf Deutsch.',
-  ].join('\n');
+    '1. Prüfe den gesamten Katalog und baue einen ausgewogenen, aufgeräumten Mix (ideal 5–9 Bausteine, maximal 12) für den Nutzerwunsch. Weniger ist mehr!',
+    '2. Vermeide Überladung: Maximal 1 dominantes Muster/Hintergrundmotiv, maximal 1 Sticker-Set, höchstens 1–2 Licht-/Glow-/Effekt-Bausteine. Achte auf ruhige Flächen, gute Lesbarkeit und starken Kontrast.',
+    '3. `selectedIds` darf NUR exakte IDs aus dem Katalog enthalten. Niemals IDs erfinden.',
+    '4. Echte Lücken (fehlende Sticker, Effekte, Hintergründe, Stile, Schriften) separat in `missingBlocks` eintragen (name, category=categoryId, subgroup=subgroupId, description, reason). Sonst `[]`.',
+    '5. Falls `missingBlocks` nicht leer ist, erwähne sie kurz in `reply` (auf die Ideen-Liste gesetzt).',
+    '6. `appearance` (light|dark, nur Demo-Webseite) konsistent zu Polaritäts-Bausteinen (`col-light` vs. `col-dark`/`col-oled`). Passende `templateId` und optional `colorFocus`.',
+    '7. Antworte kurz, freundlich und auf Deutsch.',
+  ];
+
+  const freedom = {
+    allowCustomLook: input.freedomSettings?.allowCustomLook !== false,
+    allowWebImages: input.freedomSettings?.allowWebImages !== false,
+    allowCustomBlocks: input.freedomSettings?.allowCustomBlocks !== false,
+  };
+
+  if (freedom.allowCustomLook) {
+    rules.push(
+      '8. FREIHEIT AKTIV: Für eigene Welten/Looks (z. B. Minecraft, Retro-OS, Terminal, Comic, Blueprint, Pergament) darfst du `customTheme` (alle Fenster, Farben, Muster, Schriften, Buttons) und `customLayout` (kurzes `tabLabel`, 3–7 Sektionen: hero, cards, inventory, gallery, banner, stats, steps, text-window, ticker, form) erstellen. Für Minecraft: windowChrome="minecraft", bgPattern="pixel-grass"|"pixel-stone", fontFamily="pixel", buttonStyle="minecraft", cardShadow="minecraft-bevel", navStyle="minecraft-hotbar", pixelated=true, cardRadius=0.',
+    );
+  }
+  if (freedom.allowCustomBlocks) {
+    rules.push(
+      '9. KI-BAUSTEINE AKTIV: Fehlende Teile kannst du direkt als echte Bausteine in `customBlocks` ersetzen (`name`, `description`, `replaces`, optionales `cssEffect`).',
+    );
+  }
+  if (freedom.allowWebImages) {
+    rules.push(
+      '10. WEB-BILDER AKTIV: Fordere bis zu 3 echte Web-Bilder in `imageRequests` an. Nutze als `query` immer einen KURZEN englischen Motiv-Begriff (1–3 Wörter, z. B. "pine forest", "wooden cabin", "sunset mountain" — keine Stilwörter wie "minecraft" oder "pixel"!) samt `placement`, `frame`, `opacity`, `blur`, `pixelated`, `borderRadius`, `rotation`.',
+    );
+  }
+  if (input.previewImage) {
+    rules.push(
+      '11. Du erhältst ein aktuelles Vorschaubild der Demo-Webseite. Prüfe es visuell auf Überladung, Unruhe, schwachen Kontrast, unpassende Farben, zu viele Effekte/Sticker oder Stilbrüche und gehe in `reply` kurz darauf ein, was dir im Bild aufgefallen ist.',
+    );
+  }
+  if (input.isRefinementPass) {
+    rules.push(
+      '12. Dies ist der automatische Verbesserungs-Durchlauf: Nimm den aktuellen Entwurf im Vorschaubild kritisch unter die Lupe, räume Unstimmigkeiten konsequent auf und liefere die verfeinerte Endfassung.',
+    );
+  }
+
+  const systemInstruction = rules.join('\n');
+
+  const headerLines = [
+    input.isRefinementPass ? `Verbesserungs-Auftrag: "${input.prompt}"` : `Wunsch: "${input.prompt}"`,
+    `Aktuell: tpl=${input.currentTemplateId}, mode=${input.currentAppearance}, ids=[${input.activeIds.join(',')}]`,
+  ];
+  if (input.aiCreationsSummary) {
+    headerLines.push(`Bereits aktive KI-Kreationen: ${input.aiCreationsSummary}`);
+  }
+  if (input.previewImage) {
+    headerLines.push('Hinweis: Das beigefügte Bild zeigt die aktuelle Demo-Webseite.');
+  }
 
   const userMessage = [
-    `Wunsch: "${input.prompt}"`,
-    `Aktuell: tpl=${input.currentTemplateId}, mode=${input.currentAppearance}, ids=[${input.activeIds.join(',')}]`,
+    ...headerLines,
     `Kategorien:\n${categoriesText}`,
     `Katalog (${input.catalog.length} Bausteine, Format [kat/sub] id:Name|...):\n${catalogText}`,
   ].join('\n\n');
 
   return { systemInstruction, userMessage };
+}
+
+export type InteractionInputPayload =
+  | string
+  | [
+      { type: 'image'; mime_type: PreviewSnapshotPayload['mimeType']; data: string },
+      { type: 'text'; text: string },
+    ];
+
+/**
+ * Erstellt den `input`-Wert für `ai.interactions.create`:
+ * Mit Vorschaubild als multimodales Array (`image` + `text`), sonst als reiner Text.
+ */
+export function buildInteractionInput(
+  userMessage: string,
+  previewImage?: PreviewSnapshotPayload,
+): InteractionInputPayload {
+  if (!previewImage || !previewImage.data) {
+    return userMessage;
+  }
+  return [
+    {
+      type: 'image',
+      mime_type: previewImage.mimeType,
+      data: previewImage.data,
+    },
+    {
+      type: 'text',
+      text: userMessage,
+    },
+  ];
 }
 
 /** Prüft, ob ein Backend-Server mit konfiguriertem Gemini API-Key erreichbar ist. */
@@ -263,11 +554,22 @@ async function requestWithUserKey(
     const { GoogleGenAI } = await import('@google/genai');
     const client = new GoogleGenAI({ apiKey: userApiKey });
 
-    onProgress?.({ percent: 24, label: 'Verbindung zu Gemini wird aufgebaut …' });
+    onProgress?.({
+      percent: 24,
+      label: input.previewImage
+        ? 'Vorschaubild & Wunsch werden an Gemini gesendet …'
+        : 'Verbindung zu Gemini wird aufgebaut …',
+    });
+
+    const freedom = {
+      allowCustomLook: input.freedomSettings?.allowCustomLook !== false,
+      allowWebImages: input.freedomSettings?.allowWebImages !== false,
+      allowCustomBlocks: input.freedomSettings?.allowCustomBlocks !== false,
+    };
 
     const stream = await client.interactions.create({
       model: 'gemini-3.5-flash-lite',
-      input: userMessage,
+      input: buildInteractionInput(userMessage, input.previewImage),
       system_instruction: systemInstruction,
       store: false,
       stream: true,
@@ -275,7 +577,7 @@ async function requestWithUserKey(
       response_format: {
         type: 'text',
         mime_type: 'application/json',
-        schema: AI_RESPONSE_SCHEMA,
+        schema: buildAiResponseSchema(freedom),
       },
     });
 
@@ -287,7 +589,7 @@ async function requestWithUserKey(
         const pct = Math.min(94, 52 + Math.round((streamedChars / 900) * 42));
         onProgress?.({
           percent: pct,
-          label: 'Mix & fehlende Ideen werden zusammengestellt …',
+          label: 'Mix, Aufbau & Ideen werden zusammengestellt …',
         });
       }
     }
@@ -315,7 +617,7 @@ async function requestWithUserKey(
     );
   }
 
-  onProgress?.({ percent: 96, label: 'Vorschlag wird gegen den Katalog geprüft …' });
+  onProgress?.({ percent: 95, label: 'Vorschlag wird geprüft & Web-Bilder geladen …' });
 
   if (!rawText) {
     throw new AiRequestError(
@@ -325,9 +627,9 @@ async function requestWithUserKey(
     );
   }
 
-  let parsed: unknown;
+  let parsed: Record<string, unknown>;
   try {
-    parsed = JSON.parse(rawText);
+    parsed = JSON.parse(rawText) as Record<string, unknown>;
   } catch {
     throw new AiRequestError(
       'Die KI-Antwort konnte nicht als JSON gelesen werden.',
@@ -337,8 +639,30 @@ async function requestWithUserKey(
   }
 
   const sanitized = sanitizeAiMixResponse(parsed, catalogLookup);
+  const freedom = {
+    allowCustomLook: input.freedomSettings?.allowCustomLook !== false,
+    allowWebImages: input.freedomSettings?.allowWebImages !== false,
+    allowCustomBlocks: input.freedomSettings?.allowCustomBlocks !== false,
+  };
+  const customTheme = freedom.allowCustomLook ? sanitizeAiCustomTheme(parsed.customTheme) : null;
+  const customLayout = freedom.allowCustomLook ? sanitizeAiCustomLayout(parsed.customLayout) : null;
+  const customBlocks = freedom.allowCustomBlocks ? sanitizeAiCustomBlocks(parsed.customBlocks) : [];
+  const imageRequests = freedom.allowWebImages ? sanitizeAiImageRequests(parsed.imageRequests) : [];
+  const webImages =
+    freedom.allowWebImages && imageRequests.length > 0
+      ? await resolveImageRequestsInBrowser(imageRequests)
+      : [];
+
   onProgress?.({ percent: 100, label: 'Fertig!' });
-  return sanitized;
+  return {
+    ...sanitized,
+    customTheme,
+    customLayout,
+    customBlocks,
+    imageRequests,
+    webImages,
+    useCustomLayout: Boolean(customLayout),
+  };
 }
 
 /**
@@ -386,10 +710,7 @@ export async function requestAiRecommendation(
     );
   }
 
-  const payload = (await res.json().catch(() => ({}))) as {
-    error?: unknown;
-    code?: unknown;
-  };
+  const payload = (await res.json().catch(() => ({}))) as Record<string, unknown>;
 
   if (!res.ok) {
     const errText =
@@ -430,6 +751,26 @@ export async function requestAiRecommendation(
 
   onProgress?.({ percent: 96, label: 'Vorschlag wird gegen den Katalog geprüft …' });
   const sanitized = sanitizeAiMixResponse(payload, catalogLookup);
+  const freedom = {
+    allowCustomLook: input.freedomSettings?.allowCustomLook !== false,
+    allowWebImages: input.freedomSettings?.allowWebImages !== false,
+    allowCustomBlocks: input.freedomSettings?.allowCustomBlocks !== false,
+  };
+  const customTheme = freedom.allowCustomLook ? sanitizeAiCustomTheme(payload.customTheme) : null;
+  const customLayout = freedom.allowCustomLook ? sanitizeAiCustomLayout(payload.customLayout) : null;
+  const customBlocks = freedom.allowCustomBlocks ? sanitizeAiCustomBlocks(payload.customBlocks) : [];
+  const webImages =
+    freedom.allowWebImages && Array.isArray(payload.webImages)
+      ? payload.webImages.map(sanitizeAiWebImage).filter((i): i is NonNullable<typeof i> => Boolean(i))
+      : [];
+
   onProgress?.({ percent: 100, label: 'Fertig!' });
-  return sanitized;
+  return {
+    ...sanitized,
+    customTheme,
+    customLayout,
+    customBlocks,
+    webImages,
+    useCustomLayout: Boolean(customLayout),
+  };
 }

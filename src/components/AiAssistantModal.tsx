@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
+  Eye,
   GripVertical,
   KeyRound,
   Lightbulb,
@@ -16,19 +17,25 @@ import { STYLE_BLOCKS, STYLE_BLOCKS_BY_ID } from '../data/blocks';
 import { STYLE_CATEGORIES } from '../data/categories';
 import { DEMO_TEMPLATES } from '../data/templates';
 import {
+  AiFreedomSettings,
   AiMixSuggestion,
   AppearanceMode,
   AssistantMessage,
+  ColorFocusState,
   DemoTemplateId,
+  ExperienceMode,
   MissingBlockProposal,
+  PreviewSnapshotPayload,
 } from '../types/style';
 import {
   AiProgressUpdate,
   AiRequestError,
   buildCompactAiPayload,
+  DEFAULT_REFINE_PROMPT,
   isApiKeyErrorMessage,
   requestAiRecommendation,
 } from '../utils/aiRecommend';
+import { captureCompactPreviewJpeg } from '../utils/exportImages';
 import {
   clampPointToViewport,
   FloatingPoint,
@@ -36,11 +43,14 @@ import {
   loadFloatingPos,
   saveFloatingPos,
 } from '../utils/floatingDrag';
+import { applyAppearanceSwitch } from '../utils/styleEngine';
 
 interface AiAssistantModalProps {
   open: boolean;
   onClose: () => void;
   activeIds: string[];
+  colorFocus: ColorFocusState;
+  mode: ExperienceMode;
   templateId: DemoTemplateId;
   previewAppearance: AppearanceMode;
   messages: AssistantMessage[];
@@ -56,7 +66,63 @@ interface AiAssistantModalProps {
   hasServerKey: boolean;
   apiKeyChecked: boolean;
   onOpenApiKeySettings: () => void;
+  freedomSettings: AiFreedomSettings;
+  aiCreationsSummary: string;
   variant?: 'modal' | 'drawer';
+}
+
+function getActivePreviewElement(): HTMLElement | null {
+  return (
+    document.querySelector<HTMLElement>(
+      '[data-testid="demo-preview-fullscreen"] [data-testid="demo-preview-canvas"]',
+    ) ?? document.querySelector<HTMLElement>('[data-testid="demo-preview-canvas"]')
+  );
+}
+
+async function safeCapturePreviewSnapshot(params: {
+  activeIds: string[];
+  colorFocus: ColorFocusState;
+  appearance: AppearanceMode;
+  mode: ExperienceMode;
+  templateId: DemoTemplateId;
+}): Promise<PreviewSnapshotPayload | undefined> {
+  try {
+    const captured = await captureCompactPreviewJpeg({
+      ...params,
+      previewElement: getActivePreviewElement(),
+    });
+    return {
+      mimeType: captured.mimeType,
+      data: captured.data,
+    };
+  } catch {
+    return undefined;
+  }
+}
+
+function waitForPreviewRepaint(delayMs = 360): Promise<void> {
+  return new Promise((resolve) => {
+    window.setTimeout(() => {
+      window.requestAnimationFrame(() => {
+        window.requestAnimationFrame(() => resolve());
+      });
+    }, delayMs);
+  });
+}
+
+function mergeUniqueMissingBlocks(
+  first: MissingBlockProposal[],
+  second: MissingBlockProposal[],
+): MissingBlockProposal[] {
+  const seen = new Set<string>();
+  const merged: MissingBlockProposal[] = [];
+  for (const item of [...first, ...second]) {
+    const key = item.name.trim().toLowerCase();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    merged.push(item);
+  }
+  return merged;
 }
 
 const EXAMPLE_PROMPTS = [
@@ -77,6 +143,8 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
   open,
   onClose,
   activeIds,
+  colorFocus,
+  mode,
   templateId,
   previewAppearance,
   messages,
@@ -89,10 +157,13 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
   hasServerKey,
   apiKeyChecked,
   onOpenApiKeySettings,
+  freedomSettings,
+  aiCreationsSummary,
   variant = 'modal',
 }) => {
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
+  const [loadingMode, setLoadingMode] = useState<'send' | 'refine'>('send');
   const [progress, setProgress] = useState<AiProgressUpdate>({
     percent: 0,
     label: '',
@@ -114,6 +185,8 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
     height: number;
   } | null>(null);
   const maxProgressRef = useRef(0);
+  const progressPhaseRef = useRef<'single' | 'pass1' | 'snapshot' | 'pass2'>('single');
+  const phaseStartedAtRef = useRef(0);
 
   useEffect(() => {
     if (!open) return;
@@ -133,22 +206,41 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
   useEffect(() => {
     if (!loading) {
       maxProgressRef.current = 0;
+      progressPhaseRef.current = 'single';
       return;
     }
     const startedAt = Date.now();
+    phaseStartedAtRef.current = startedAt;
     const timer = window.setInterval(() => {
-      const ms = Date.now() - startedAt;
-      setElapsedMs(ms);
-      // Gleichmäßiger Fortschritt während die KI analysiert (nie rückwärts, nie 100 % vor Abschluss)
-      const curvePct = Math.min(88, Math.round(16 + 72 * (1 - Math.exp(-ms / 1800))));
+      const now = Date.now();
+      setElapsedMs(now - startedAt);
+      const phaseMs = now - phaseStartedAtRef.current;
+      const phase = progressPhaseRef.current;
+
+      let curvePct = 0;
+      let label = '';
+
+      if (phase === 'pass1') {
+        curvePct = Math.min(44, Math.round(8 + 36 * (1 - Math.exp(-phaseMs / 1700))));
+        label = `Schritt 1/2: Entwurf mit Vorschaubild wird erstellt …`;
+      } else if (phase === 'snapshot') {
+        curvePct = 50;
+        label = 'Neues Vorschaubild wird aufgenommen …';
+      } else if (phase === 'pass2') {
+        curvePct = Math.min(94, Math.round(54 + 40 * (1 - Math.exp(-phaseMs / 1700))));
+        label = 'Schritt 2/2: Neues Vorschaubild wird geprüft & verbessert …';
+      } else {
+        curvePct = Math.min(88, Math.round(14 + 74 * (1 - Math.exp(-phaseMs / 1800))));
+        label =
+          curvePct < 24
+            ? 'Vorschaubild & Katalog werden vorbereitet …'
+            : curvePct < 56
+              ? `KI prüft Vorschaubild & ${STYLE_BLOCKS.length} Bausteine …`
+              : 'Mix & fehlende Ideen werden zusammengestellt …';
+      }
+
       if (curvePct > maxProgressRef.current) {
         maxProgressRef.current = curvePct;
-        const label =
-          curvePct < 24
-            ? `Katalog (${STYLE_BLOCKS.length} Bausteine) kompakt verpackt …`
-            : curvePct < 56
-              ? `KI prüft alle ${STYLE_BLOCKS.length} Bausteine …`
-              : 'Mix & fehlende Ideen werden zusammengestellt …';
         setProgress({ percent: curvePct, label });
       }
     }, 120);
@@ -182,9 +274,17 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
   const hasUserKey = userApiKey.trim().length > 0;
   const isMissingKey = apiKeyChecked && !hasUserKey && !hasServerKey;
 
-  const submitPrompt = async (rawText: string) => {
+  const submitPrompt = async (rawText: string, submitMode: 'send' | 'refine' = 'send') => {
     const prompt = rawText.trim();
     if (!prompt || loading) return;
+
+    const pushProgress = (percent: number, label: string) => {
+      const clamped = Math.max(0, Math.min(100, Math.round(percent)));
+      if (clamped >= maxProgressRef.current) {
+        maxProgressRef.current = clamped;
+        setProgress({ percent: clamped, label });
+      }
+    };
 
     setInput('');
     const userMsg: AssistantMessage = {
@@ -194,17 +294,45 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
       createdAt: Date.now(),
     };
     onAddMessage(userMsg);
-    maxProgressRef.current = 8;
+
+    const isRefine = submitMode === 'refine';
+    setLoadingMode(submitMode);
+    progressPhaseRef.current = isRefine ? 'pass1' : 'single';
+    phaseStartedAtRef.current = Date.now();
+    maxProgressRef.current = 4;
     setElapsedMs(0);
     setProgress({
-      percent: 8,
-      label: `Katalog (${STYLE_BLOCKS.length} Bausteine) wird vorbereitet …`,
+      percent: 4,
+      label: isRefine
+        ? 'Schritt 1/2: Vorschaubild wird aufgenommen …'
+        : 'Vorschaubild wird aufgenommen …',
     });
     setLoading(true);
 
     try {
       const { catalog, categories } = buildCompactAiPayload(STYLE_BLOCKS, STYLE_CATEGORIES);
-      const suggestion = await requestAiRecommendation(
+
+      // Aktuelles Vorschaubild der Demo-Webseite erfassen (damit die KI immer sieht, wie es wirkt)
+      const firstSnapshot = await safeCapturePreviewSnapshot({
+        activeIds,
+        colorFocus,
+        appearance: previewAppearance,
+        mode,
+        templateId,
+      });
+
+      const hasCreativePayload = (s: AiMixSuggestion) =>
+        Boolean(
+          s.selectedIds.length > 0 ||
+            s.templateId ||
+            s.colorFocus ||
+            s.customTheme ||
+            s.customLayout ||
+            (s.customBlocks && s.customBlocks.length > 0) ||
+            (s.webImages && s.webImages.length > 0),
+        );
+
+      const firstSuggestion = await requestAiRecommendation(
         {
           prompt,
           catalog,
@@ -212,30 +340,150 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
           activeIds,
           currentTemplateId: templateId,
           currentAppearance: previewAppearance,
+          previewImage: firstSnapshot,
+          freedomSettings: {
+            allowCustomLook: freedomSettings.allowCustomLook,
+            allowWebImages: freedomSettings.allowWebImages,
+            allowCustomBlocks: freedomSettings.allowCustomBlocks,
+          },
+          aiCreationsSummary,
         },
         STYLE_BLOCKS_BY_ID,
         userApiKey,
         (update) => {
-          if (update.percent >= maxProgressRef.current) {
-            maxProgressRef.current = update.percent;
-            setProgress(update);
+          if (isRefine) {
+            const mapped = Math.min(48, Math.round((update.percent / 100) * 48));
+            pushProgress(mapped, `Schritt 1/2: ${update.label}`);
+          } else {
+            pushProgress(update.percent, update.label);
           }
         },
       );
 
-      if (suggestion.missingBlocks.length > 0) {
-        onRecordMissingBlocks(suggestion.missingBlocks, prompt);
+      if (!isRefine) {
+        if (firstSuggestion.missingBlocks.length > 0) {
+          onRecordMissingBlocks(firstSuggestion.missingBlocks, prompt);
+        }
+
+        if (hasCreativePayload(firstSuggestion)) {
+          onApplySuggestion(firstSuggestion);
+        }
+
+        onAddMessage({
+          id: `ai-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          role: 'assistant',
+          text: firstSuggestion.reply,
+          suggestion: firstSuggestion,
+          usedPreviewImage: Boolean(firstSnapshot),
+          createdAt: Date.now(),
+        });
+        return;
       }
 
-      if (suggestion.selectedIds.length > 0 || suggestion.templateId || suggestion.colorFocus) {
-        onApplySuggestion(suggestion);
+      // Durchlauf 1 live anwenden, damit das neue Design gerendert und fotografiert werden kann
+      if (hasCreativePayload(firstSuggestion)) {
+        onApplySuggestion(firstSuggestion);
       }
+
+      const nextAppearance: AppearanceMode =
+        firstSuggestion.appearance === 'light' || firstSuggestion.appearance === 'dark'
+          ? firstSuggestion.appearance
+          : previewAppearance;
+      const nextTemplateId: DemoTemplateId = firstSuggestion.templateId ?? templateId;
+      const nextColorFocus: ColorFocusState = firstSuggestion.colorFocus ?? colorFocus;
+      const nextIds =
+        firstSuggestion.selectedIds.length > 0
+          ? (() => {
+              const cleaned = applyAppearanceSwitch(firstSuggestion.selectedIds, nextAppearance);
+              return cleaned.length > 0 ? cleaned : firstSuggestion.selectedIds;
+            })()
+          : activeIds;
+
+      progressPhaseRef.current = 'snapshot';
+      phaseStartedAtRef.current = Date.now();
+      pushProgress(50, 'Neues Vorschaubild wird aufgenommen …');
+      await waitForPreviewRepaint(360);
+
+      const secondSnapshot = await safeCapturePreviewSnapshot({
+        activeIds: nextIds,
+        colorFocus: nextColorFocus,
+        appearance: nextAppearance,
+        mode,
+        templateId: nextTemplateId,
+      });
+
+      progressPhaseRef.current = 'pass2';
+      phaseStartedAtRef.current = Date.now();
+      pushProgress(54, 'Schritt 2/2: Neues Vorschaubild wird geprüft & verbessert …');
+
+      const refinePrompt = `${DEFAULT_REFINE_PROMPT} Ursprünglicher Wunsch: „${prompt}“`;
+      const secondSuggestion = await requestAiRecommendation(
+        {
+          prompt: refinePrompt,
+          catalog,
+          categories,
+          activeIds: nextIds,
+          currentTemplateId: nextTemplateId,
+          currentAppearance: nextAppearance,
+          previewImage: secondSnapshot,
+          isRefinementPass: true,
+          freedomSettings: {
+            allowCustomLook: freedomSettings.allowCustomLook,
+            allowWebImages: freedomSettings.allowWebImages,
+            allowCustomBlocks: freedomSettings.allowCustomBlocks,
+          },
+          aiCreationsSummary,
+        },
+        STYLE_BLOCKS_BY_ID,
+        userApiKey,
+        (update) => {
+          const mapped = Math.min(99, 54 + Math.round((update.percent / 100) * 44));
+          pushProgress(mapped, `Schritt 2/2: ${update.label}`);
+        },
+      );
+
+      const mergedMissing = mergeUniqueMissingBlocks(
+        firstSuggestion.missingBlocks,
+        secondSuggestion.missingBlocks,
+      );
+      const finalSuggestion: AiMixSuggestion = {
+        ...secondSuggestion,
+        customTheme: secondSuggestion.customTheme ?? firstSuggestion.customTheme,
+        customLayout: secondSuggestion.customLayout ?? firstSuggestion.customLayout,
+        customBlocks:
+          secondSuggestion.customBlocks && secondSuggestion.customBlocks.length > 0
+            ? secondSuggestion.customBlocks
+            : firstSuggestion.customBlocks,
+        webImages:
+          secondSuggestion.webImages && secondSuggestion.webImages.length > 0
+            ? secondSuggestion.webImages
+            : firstSuggestion.webImages,
+        missingBlocks: mergedMissing,
+        droppedInvalidIds: [
+          ...new Set([
+            ...firstSuggestion.droppedInvalidIds,
+            ...secondSuggestion.droppedInvalidIds,
+          ]),
+        ],
+      };
+
+      if (mergedMissing.length > 0) {
+        onRecordMissingBlocks(mergedMissing, prompt);
+      }
+
+      if (hasCreativePayload(finalSuggestion)) {
+        onApplySuggestion(finalSuggestion);
+      }
+
+      pushProgress(100, 'Fertig!');
 
       onAddMessage({
         id: `ai-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         role: 'assistant',
-        text: suggestion.reply,
-        suggestion,
+        text: finalSuggestion.reply,
+        suggestion: finalSuggestion,
+        usedPreviewImage: Boolean(firstSnapshot || secondSnapshot),
+        refinedWithPreview: true,
         createdAt: Date.now(),
       });
     } catch (err: unknown) {
@@ -260,7 +508,7 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    submitPrompt(input);
+    submitPrompt(input, 'send');
   };
 
   const isDrawer = variant === 'drawer';
@@ -507,12 +755,31 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
                     {sug && (sug.selectedIds.length > 0 || sug.templateId || sug.colorFocus) && (
                       <div className="pt-2.5 border-t border-slate-200/80 dark:border-white/10 space-y-2">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-cyan-700 dark:text-cyan-400">
-                            <Wand2 className="w-3.5 h-3.5" aria-hidden="true" />
-                            Mix angewendet ({sug.selectedIds.length} Bausteine
-                            {sug.templateId ? ` · ${DEMO_TEMPLATES[sug.templateId].label}` : ''}
-                            {sug.appearance ? ` · Demo ${sug.appearance === 'dark' ? 'Dunkel' : 'Hell'}` : ''})
-                          </span>
+                          <div className="flex flex-wrap items-center gap-2 min-w-0">
+                            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-cyan-700 dark:text-cyan-400">
+                              <Wand2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                              Mix angewendet ({sug.selectedIds.length} Bausteine
+                              {sug.templateId ? ` · ${DEMO_TEMPLATES[sug.templateId].label}` : ''}
+                              {sug.appearance ? ` · Demo ${sug.appearance === 'dark' ? 'Dunkel' : 'Hell'}` : ''})
+                            </span>
+                            {msg.refinedWithPreview ? (
+                              <span
+                                data-testid="assistant-refined-badge"
+                                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-500/12 border border-emerald-500/30 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300"
+                              >
+                                <Eye className="w-3 h-3 shrink-0" aria-hidden="true" />
+                                Mit Vorschaubild verbessert
+                              </span>
+                            ) : msg.usedPreviewImage ? (
+                              <span
+                                data-testid="assistant-preview-badge"
+                                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-slate-200/75 dark:bg-slate-800/80 border border-slate-300/70 dark:border-white/10 text-[10px] font-medium text-slate-600 dark:text-slate-300"
+                              >
+                                <Eye className="w-3 h-3 shrink-0" aria-hidden="true" />
+                                Mit Vorschaubild
+                              </span>
+                            ) : null}
+                          </div>
                           <button
                             type="button"
                             onClick={() => onApplySuggestion(sug)}
@@ -535,6 +802,33 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
                                 </span>
                               );
                             })}
+                          </div>
+                        )}
+                        {(sug.customTheme ||
+                          sug.customLayout ||
+                          (sug.customBlocks && sug.customBlocks.length > 0) ||
+                          (sug.webImages && sug.webImages.length > 0)) && (
+                          <div className="flex flex-wrap gap-1.5 pt-1">
+                            {sug.customTheme && (
+                              <span className="px-2 py-0.5 rounded-md bg-violet-500/15 border border-violet-500/30 text-[10.5px] font-semibold text-violet-700 dark:text-violet-300">
+                                Look: {sug.customTheme.name}
+                              </span>
+                            )}
+                            {sug.customLayout && (
+                              <span className="px-2 py-0.5 rounded-md bg-cyan-500/15 border border-cyan-500/30 text-[10.5px] font-semibold text-cyan-700 dark:text-cyan-300">
+                                KI-Aufbau: {sug.customLayout.tabLabel}
+                              </span>
+                            )}
+                            {sug.customBlocks && sug.customBlocks.length > 0 && (
+                              <span className="px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/30 text-[10.5px] font-semibold text-amber-800 dark:text-amber-300">
+                                +{sug.customBlocks.length} KI-Bausteine
+                              </span>
+                            )}
+                            {sug.webImages && sug.webImages.length > 0 && (
+                              <span className="px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-[10.5px] font-semibold text-emerald-700 dark:text-emerald-300">
+                                +{sug.webImages.length} Web-Bilder
+                              </span>
+                            )}
                           </div>
                         )}
                       </div>
@@ -615,7 +909,11 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
               </div>
 
               <div className="flex items-center justify-between gap-2 text-[10.5px] text-slate-500 dark:text-[#94a3b8]">
-                <span>Kompakt-Modus aktiv (spart Token-Kontingent)</span>
+                <span>
+                  {loadingMode === 'refine'
+                    ? '2-Stufen-Prüfung mit Vorschaubild aktiv'
+                    : 'Kompakt-Modus mit Vorschaubild aktiv'}
+                </span>
                 <span className="font-mono-ui whitespace-nowrap">
                   {(elapsedMs / 1000).toFixed(1).replace('.', ',')}&nbsp;s
                 </span>
@@ -627,7 +925,7 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
         {/* Eingabezeile */}
         <form
           onSubmit={handleSubmit}
-          className="px-4 py-3 border-t border-slate-200/80 dark:border-white/10 bg-slate-50/75 dark:bg-slate-950/45 flex items-center gap-2"
+          className="px-3.5 sm:px-4 py-3 border-t border-slate-200/80 dark:border-white/10 bg-slate-50/75 dark:bg-slate-950/45 flex items-center gap-1.5 sm:gap-2"
         >
           <input
             type="text"
@@ -636,15 +934,29 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
             placeholder="z. B. Cozy Café mit Dampf-Animation, Kreidetafel & Kaffee-Stickern …"
             aria-label="Design-Wunsch eingeben"
             disabled={loading}
-            className="flex-1 h-10 px-3.5 text-xs rounded-xl border border-slate-200/90 dark:border-white/15 bg-white/90 dark:bg-slate-900/90 text-[#0f172a] dark:text-[#f8fafc] placeholder:text-slate-400 dark:placeholder:text-[#94a3b8] focus:border-cyan-500 dark:focus:border-cyan-400 outline-none transition-colors disabled:opacity-60"
+            className="min-w-0 flex-1 h-10 px-3 sm:px-3.5 text-xs rounded-xl border border-slate-200/90 dark:border-white/15 bg-white/90 dark:bg-slate-900/90 text-[#0f172a] dark:text-[#f8fafc] placeholder:text-slate-400 dark:placeholder:text-[#94a3b8] focus:border-cyan-500 dark:focus:border-cyan-400 outline-none transition-colors disabled:opacity-60"
           />
+          <button
+            type="button"
+            onClick={() => submitPrompt(input, 'refine')}
+            disabled={loading || !input.trim()}
+            data-testid="assistant-refine-btn"
+            aria-label="Verbessern: Entwurf erstellen und mit Vorschaubild automatisch verfeinern"
+            title="Verbessern (sendet Entwurf + zweites Vorschaubild zur automatischen Verfeinerung)"
+            className={`h-10 ${isDrawer ? 'w-10 px-0 justify-center' : 'w-10 sm:w-auto px-0 sm:px-3 justify-center'} rounded-xl border border-violet-500/35 dark:border-violet-400/35 bg-violet-500/10 hover:bg-violet-500/20 text-violet-700 dark:text-violet-300 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 disabled:opacity-45 disabled:pointer-events-none`}
+          >
+            <Wand2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            {!isDrawer && <span className="hidden sm:inline">Verbessern</span>}
+          </button>
           <button
             type="submit"
             disabled={loading || !input.trim()}
-            className="sm-rgb-btn-primary h-10 px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0 disabled:opacity-45 disabled:pointer-events-none"
+            data-testid="assistant-send-btn"
+            aria-label="Mix bauen"
+            className={`sm-rgb-btn-primary h-10 ${isDrawer ? 'w-10 px-0 justify-center' : 'px-3 sm:px-4'} rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0 disabled:opacity-45 disabled:pointer-events-none`}
           >
-            <Send className="w-3.5 h-3.5" aria-hidden="true" />
-            <span className="hidden sm:inline">Mix bauen</span>
+            <Send className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            {!isDrawer && <span className="hidden sm:inline">Mix bauen</span>}
           </button>
         </form>
       </div>

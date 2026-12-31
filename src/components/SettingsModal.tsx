@@ -4,9 +4,13 @@ import {
   ExternalLink,
   Eye,
   EyeOff,
+  HardDrive,
+  Image as ImageIcon,
   KeyRound,
   Moon,
+  Puzzle,
   Settings,
+  Sparkles,
   Sun,
   Trash2,
   X,
@@ -14,7 +18,7 @@ import {
 import { STYLE_BLOCKS } from '../data/blocks';
 import { MEDIUM_MODE_IDS } from '../data/mediumMode';
 import { SIMPLE_MODE_IDS } from '../data/simpleMode';
-import { AppearanceMode, ExperienceMode } from '../types/style';
+import { AiFreedomSettings, AppearanceMode, ExperienceMode } from '../types/style';
 import { maskApiKeyPreview } from '../utils/aiRecommend';
 
 export const DEPLOY_WORKFLOW_URL =
@@ -36,6 +40,10 @@ interface SettingsModalProps {
   onClearUserApiKey: () => void;
   hasServerKey: boolean;
   focusSection?: 'api-key' | null;
+  aiFreedomSettings: AiFreedomSettings;
+  onChangeAiFreedomSettings: (next: AiFreedomSettings) => void;
+  aiCreationsSummary: { layouts: number; blocks: number; images: number; hasTheme: boolean };
+  onClearAiCreations: () => void;
 }
 
 /**
@@ -59,6 +67,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onClearUserApiKey,
   hasServerKey,
   focusSection = null,
+  aiFreedomSettings,
+  onChangeAiFreedomSettings,
+  aiCreationsSummary,
+  onClearAiCreations,
 }) => {
   const [keyDraft, setKeyDraft] = useState(userApiKey);
   const [showKey, setShowKey] = useState(false);
@@ -411,6 +423,121 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
             <p className="text-[10.5px] text-slate-500 dark:text-[#94a3b8] mt-2 leading-relaxed">
               Hinweis: Nutze im Browser am besten einen eingeschränkten API-Key (z. B. mit Domain-Beschränkung auf deine GitHub-Pages-URL in Google AI Studio).
+            </p>
+          </div>
+
+          {/* KI-Kreativ-Freiheit */}
+          <div className="py-4 space-y-3" data-testid="settings-ai-freedom-section">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-violet-600 dark:text-violet-400 shrink-0" aria-hidden="true" />
+                  <h3 className="text-sm font-semibold text-[#0f172a] dark:text-[#f8fafc]">
+                    KI-Kreativ-Freiheit
+                  </h3>
+                </div>
+                <p className="text-xs text-slate-600 dark:text-[#94a3b8] mt-0.5 leading-relaxed">
+                  Steuere, wie viel die KI außerhalb der fertigen Bausteine frei gestalten, laden und lokal speichern darf.
+                </p>
+              </div>
+              {(aiCreationsSummary.hasTheme ||
+                aiCreationsSummary.layouts > 0 ||
+                aiCreationsSummary.blocks > 0 ||
+                aiCreationsSummary.images > 0) && (
+                <button
+                  type="button"
+                  onClick={onClearAiCreations}
+                  data-testid="settings-clear-ai-creations-btn"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold rounded-lg border border-rose-500/30 bg-rose-500/10 text-rose-600 dark:text-rose-400 hover:bg-rose-500/20 cursor-pointer transition-colors whitespace-nowrap shrink-0"
+                >
+                  <Trash2 className="w-3 h-3" aria-hidden="true" />
+                  KI-Kreationen leeren
+                </button>
+              )}
+            </div>
+
+            <div className="space-y-2">
+              {(
+                [
+                  {
+                    key: 'allowCustomLook',
+                    title: 'Eigener Aufbau & Look (KI-Freiheit)',
+                    desc: 'Erlaubt komplett eigene Fenster-Stile (z. B. Minecraft, Retro-OS, Terminal), Farben, Schriften und einen eigenen KI-Aufbau-Tab.',
+                    Icon: Sparkles,
+                  },
+                  {
+                    key: 'allowWebImages',
+                    title: 'Bilder aus dem Netz erlauben',
+                    desc: 'Sucht echte HTTPS-Bilder (Wikimedia Commons) und setzt sie mit Rahmen, Durchsichtigkeit, Weichzeichner, Pixel-Look usw. ein.',
+                    Icon: ImageIcon,
+                  },
+                  {
+                    key: 'allowCustomBlocks',
+                    title: 'Fehlende Bausteine durch KI ersetzen',
+                    desc: 'Wenn etwas im Katalog fehlt, baut die KI eigene KI-Bausteine zum Ein- und Ausschalten.',
+                    Icon: Puzzle,
+                  },
+                  {
+                    key: 'persistLocally',
+                    title: 'KI-Aufbau & KI-Bausteine lokal speichern',
+                    desc: 'Hält erzeugte Looks, Aufbauten, Bausteine und Web-Bilder im Browser (localStorage) gespeichert.',
+                    Icon: HardDrive,
+                  },
+                ] as const
+              ).map(({ key, title, desc, Icon }) => {
+                const enabled = aiFreedomSettings[key];
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    role="switch"
+                    aria-checked={enabled}
+                    data-testid={`settings-toggle-${key}`}
+                    onClick={() =>
+                      onChangeAiFreedomSettings({
+                        ...aiFreedomSettings,
+                        [key]: !enabled,
+                      })
+                    }
+                    className="w-full text-left flex items-center justify-between gap-3 p-2.5 rounded-xl border border-slate-200/80 dark:border-white/10 bg-white/65 dark:bg-slate-950/45 hover:border-cyan-500/45 dark:hover:border-cyan-400/45 transition-colors cursor-pointer"
+                  >
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <Icon
+                        className={`w-4 h-4 shrink-0 mt-0.5 ${
+                          enabled ? 'text-cyan-600 dark:text-cyan-400' : 'text-slate-400 dark:text-slate-500'
+                        }`}
+                        aria-hidden="true"
+                      />
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold text-[#0f172a] dark:text-[#f8fafc] leading-snug">
+                          {title}
+                        </div>
+                        <div className="text-[11px] text-slate-600 dark:text-[#94a3b8] leading-snug mt-0.5">
+                          {desc}
+                        </div>
+                      </div>
+                    </div>
+                    <span
+                      aria-hidden="true"
+                      className={`w-9 h-5 rounded-full shrink-0 relative transition-colors ${
+                        enabled ? 'bg-cyan-500' : 'bg-slate-300 dark:bg-slate-700'
+                      }`}
+                    >
+                      <span
+                        className={`absolute top-0.5 w-4 h-4 rounded-full bg-white shadow-xs transition-transform ${
+                          enabled ? 'translate-x-4.5 left-0' : 'translate-x-0.5 left-0'
+                        }`}
+                      />
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <p className="text-[10.5px] text-slate-500 dark:text-[#94a3b8]">
+              Aktuell vorhanden: {aiCreationsSummary.layouts} KI-Aufbau
+              {aiCreationsSummary.layouts === 1 ? '' : 'ten'} · {aiCreationsSummary.blocks} KI-Bausteine ·{' '}
+              {aiCreationsSummary.images} Web-Bilder{aiCreationsSummary.hasTheme ? ' · 1 eigener KI-Look' : ''}.
             </p>
           </div>
 

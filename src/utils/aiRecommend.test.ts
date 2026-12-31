@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {
   buildAiPromptParts,
   buildCompactAiPayload,
+  buildInteractionInput,
+  DEFAULT_REFINE_PROMPT,
   formatCompactCatalogText,
   isApiKeyErrorMessage,
   maskApiKeyPreview,
@@ -146,4 +148,47 @@ test('formatCompactCatalogText preserves all block IDs while shrinking prompt si
     compact.length < verbose.length * 0.4,
     `Expected compact catalog (${compact.length}) to be under 40% of verbose size (${verbose.length})`,
   );
+});
+
+test('buildInteractionInput returns plain text without image and multimodal array with image', () => {
+  assert.equal(buildInteractionInput('Hallo Welt'), 'Hallo Welt');
+  const multimodal = buildInteractionInput('Prüfe das Bild', {
+    mimeType: 'image/jpeg',
+    data: '/9j/4AAQSkZJRg==',
+  });
+  assert.ok(Array.isArray(multimodal));
+  assert.equal(multimodal.length, 2);
+  assert.deepEqual(multimodal[0], {
+    type: 'image',
+    mime_type: 'image/jpeg',
+    data: '/9j/4AAQSkZJRg==',
+  });
+  assert.deepEqual(multimodal[1], {
+    type: 'text',
+    text: 'Prüfe das Bild',
+  });
+});
+
+test('buildAiPromptParts includes anti-clutter rules and visual refinement instructions when requested', () => {
+  const { systemInstruction, userMessage } = buildAiPromptParts({
+    prompt: DEFAULT_REFINE_PROMPT,
+    catalog: [
+      { id: 'col-dark', name: 'Dunkel', categoryId: 'colors', subgroupId: 'polarity' },
+    ],
+    categories: [
+      { id: 'colors', label: 'Farben', subgroups: [{ id: 'polarity', label: 'Hell/Dunkel' }] },
+    ],
+    activeIds: ['col-dark'],
+    currentTemplateId: 'profile',
+    currentAppearance: 'dark',
+    previewImage: { mimeType: 'image/jpeg', data: '/9j/4AAQSkZJRg==' },
+    isRefinementPass: true,
+  });
+
+  assert.match(systemInstruction, /5–9/);
+  assert.match(systemInstruction, /Überladung/);
+  assert.match(systemInstruction, /Vorschaubild/);
+  assert.match(systemInstruction, /Verbesserungs-Durchlauf/);
+  assert.match(userMessage, /Verbesserungs-Auftrag/);
+  assert.match(userMessage, /beigefügte Bild/);
 });

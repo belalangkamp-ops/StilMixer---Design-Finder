@@ -3,6 +3,13 @@ import express from 'express';
 import path from 'node:path';
 import fs from 'node:fs';
 import { GoogleGenAI } from '@google/genai';
+import {
+  sanitizeAiCustomBlocks,
+  sanitizeAiCustomLayout,
+  sanitizeAiCustomTheme,
+  sanitizeAiImageRequests,
+  isSafeHttpsImageUrl,
+} from './src/utils/aiCreations';
 
 const PORT = Number(process.env.PORT || 3000);
 const isProduction = process.env.NODE_ENV === 'production';
@@ -27,17 +34,20 @@ interface CategoryInput {
   subgroups: { id: string; label: string }[];
 }
 
-const RESPONSE_SCHEMA = {
-  type: 'object',
-  properties: {
+function buildResponseSchema(freedom: {
+  allowCustomLook: boolean;
+  allowWebImages: boolean;
+  allowCustomBlocks: boolean;
+}) {
+  const properties: Record<string, unknown> = {
     reply: {
       type: 'string',
-      description: 'Kurze, freundliche deutsche Antwort (Mix erklärt + ggf. fehlende Ideen erwähnt).',
+      description: 'Kurze, freundliche deutsche Antwort.',
     },
     selectedIds: {
       type: 'array',
       items: { type: 'string' },
-      description: 'Nur exakte IDs aus dem Katalog (3–14 Stück). Nie erfinden.',
+      description: 'Nur exakte IDs aus dem Katalog (ideal 5–9 harmonische Stück, max. 12). Nie erfinden.',
     },
     templateId: {
       type: 'string',
@@ -72,9 +82,345 @@ const RESPONSE_SCHEMA = {
       },
       description: 'Nur echte Lücken im Katalog, sonst [].',
     },
-  },
-  required: ['reply', 'selectedIds', 'missingBlocks'],
-};
+  };
+
+  if (freedom.allowCustomLook) {
+    properties.customTheme = {
+      type: 'object',
+      description: 'Optionaler komplett eigener Look außerhalb der Bausteine (z. B. Minecraft, Retro-OS, Terminal, Comic). Null wenn Standard-Bausteine reichen.',
+      properties: {
+        name: { type: 'string' },
+        summary: { type: 'string' },
+        bg: { type: 'string' },
+        bgPattern: { type: 'string', description: 'none|grid|pixel-grass|pixel-stone|dots|stripes|scanlines|stars|wood-grain|blueprint|checker' },
+        bgPatternColor: { type: 'string' },
+        bgSize: { type: 'number' },
+        surface: { type: 'string' },
+        surfaceAlt: { type: 'string' },
+        surfaceBorder: { type: 'string' },
+        surfaceBorderWidth: { type: 'number' },
+        surfaceBorderStyle: { type: 'string', description: 'solid|dashed|dotted|double|ridge|groove|outset|inset' },
+        windowChrome: { type: 'string', description: 'default|minecraft|retro-os|terminal|blueprint|comic|glass-hud|parchment|neon-frame' },
+        cardShadow: { type: 'string', description: 'none|soft|pixel-hard|minecraft-bevel|neon|comic' },
+        cardRadius: { type: 'number' },
+        buttonRadius: { type: 'number' },
+        buttonStyle: { type: 'string', description: 'default|minecraft|retro-bevel|pill|outline|comic|neon|glass' },
+        text: { type: 'string' },
+        muted: { type: 'string' },
+        accent: { type: 'string' },
+        accent2: { type: 'string' },
+        accentText: { type: 'string' },
+        fontFamily: { type: 'string', description: 'sans|pixel|mono|serif|rounded|display|comic|handwriting' },
+        headingTransform: { type: 'string', description: 'none|uppercase|lowercase' },
+        pixelated: { type: 'boolean' },
+        letterSpacing: { type: 'number' },
+        navStyle: { type: 'string', description: 'default|minecraft-hotbar|retro-bar|minimal|floating|terminal-bar' },
+        extraEffect: { type: 'string', description: 'none|scanlines|vignette|floating-pixels|crt-glow|sparkle|paper-grain' },
+      },
+      required: ['name', 'bg', 'surface', 'surfaceBorder', 'windowChrome', 'text', 'accent', 'fontFamily'],
+    };
+
+    properties.customLayout = {
+      type: 'object',
+      description: 'Optionaler komplett eigener Seitenaufbau für den Tab „KI-Aufbau“. Null wenn ein Standard-Aufbau passt.',
+      properties: {
+        id: { type: 'string' },
+        tabLabel: { type: 'string', description: 'Kurze Überschrift (max 24 Zeichen), z. B. Minecraft-Welt' },
+        brand: { type: 'string' },
+        badge: { type: 'string' },
+        navLinks: { type: 'array', items: { type: 'string' } },
+        navCta: { type: 'string' },
+        footerNote: { type: 'string' },
+        sections: {
+          type: 'array',
+          description: '3–7 strukturierte Sektionen (type: hero | cards | inventory | gallery | banner | stats | steps | text-window | ticker | form).',
+          items: {
+            type: 'object',
+            properties: {
+              type: { type: 'string' },
+              badge: { type: 'string' },
+              title: { type: 'string' },
+              subtitle: { type: 'string' },
+              heading: { type: 'string' },
+              body: { type: 'string' },
+              text: { type: 'string' },
+              accentLabel: { type: 'string' },
+              icon: { type: 'string' },
+              primaryBtn: { type: 'string' },
+              secondaryBtn: { type: 'string' },
+              buttonLabel: { type: 'string' },
+              imageId: { type: 'string' },
+              columns: { type: 'number' },
+              bullets: { type: 'array', items: { type: 'string' } },
+              items: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    kicker: { type: 'string' },
+                    title: { type: 'string' },
+                    text: { type: 'string' },
+                    meta: { type: 'string' },
+                    badge: { type: 'string' },
+                    icon: { type: 'string' },
+                    imageId: { type: 'string' },
+                    caption: { type: 'string' },
+                    tag: { type: 'string' },
+                    value: { type: 'string' },
+                    label: { type: 'string' },
+                    step: { type: 'string' },
+                  },
+                },
+              },
+              slots: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    icon: { type: 'string' },
+                    label: { type: 'string' },
+                    value: { type: 'string' },
+                    count: { type: 'number' },
+                    active: { type: 'boolean' },
+                    rarity: { type: 'string' },
+                  },
+                },
+              },
+              fieldLabel: { type: 'string' },
+              placeholder: { type: 'string' },
+              emailLabel: { type: 'string' },
+              submitLabel: { type: 'string' },
+              successText: { type: 'string' },
+            },
+            required: ['type'],
+          },
+        },
+      },
+      required: ['tabLabel', 'brand', 'sections'],
+    };
+  }
+
+  if (freedom.allowCustomBlocks) {
+    properties.customBlocks = {
+      type: 'array',
+      description: 'Eigene KI-Bausteine, die fehlende Funktionen/Optik ersetzen (max. 6).',
+      items: {
+        type: 'object',
+        properties: {
+          id: { type: 'string' },
+          name: { type: 'string' },
+          description: { type: 'string' },
+          category: { type: 'string' },
+          replaces: { type: 'string' },
+          accentColor: { type: 'string' },
+          cssEffect: {
+            type: 'object',
+            properties: {
+              bgPattern: { type: 'string' },
+              windowChrome: { type: 'string' },
+              extraEffect: { type: 'string' },
+              fontFamily: { type: 'string' },
+              pixelated: { type: 'boolean' },
+              buttonStyle: { type: 'string' },
+              cardShadow: { type: 'string' },
+              accent: { type: 'string' },
+              surfaceBorder: { type: 'string' },
+            },
+          },
+        },
+        required: ['name', 'description'],
+      },
+    };
+  }
+
+  if (freedom.allowWebImages) {
+    properties.imageRequests = {
+      type: 'array',
+      description: 'Bis zu 3 englische Suchbegriffe für echte Web-Bilder (Wikimedia Commons) samt Rahmen-/Filter-Einstellungen.',
+      items: {
+        type: 'object',
+        properties: {
+          id: { type: 'string' },
+          query: { type: 'string', description: 'Kurzer englischer Motiv-Suchbegriff (1–3 Wörter, z. B. "pine forest", "wooden cabin", "neon city")' },
+          alt: { type: 'string' },
+          placement: { type: 'string', description: 'background|hero|banner|card|floating' },
+          frame: { type: 'string', description: 'none|thin|thick|pixel|neon|glass|double|polaroid|dashed|wooden' },
+          borderColor: { type: 'string' },
+          borderRadius: { type: 'number' },
+          opacity: { type: 'number', description: '0.1 bis 1' },
+          blur: { type: 'number', description: '0 bis 20' },
+          grayscale: { type: 'number', description: '0 bis 100' },
+          saturate: { type: 'number', description: '0 bis 200' },
+          contrast: { type: 'number', description: '50 bis 200' },
+          brightness: { type: 'number', description: '30 bis 180' },
+          pixelated: { type: 'boolean' },
+          shadow: { type: 'string', description: 'none|soft|hard-pixel|glow' },
+          overlayTint: { type: 'string' },
+          rotation: { type: 'number', description: '-12 bis 12' },
+          widthPercent: { type: 'number', description: '20 bis 100' },
+        },
+        required: ['id', 'query', 'alt', 'placement'],
+      },
+    };
+  }
+
+  return {
+    type: 'object',
+    properties,
+    required: ['reply', 'selectedIds', 'missingBlocks'],
+  };
+}
+
+async function fetchWikipediaPageImagesServer(
+  host: 'en.wikipedia.org' | 'de.wikipedia.org',
+  query: string,
+  limit: number,
+  credit: string,
+): Promise<{ url: string; title: string; credit: string }[]> {
+  const params = new URLSearchParams({
+    action: 'query',
+    format: 'json',
+    generator: 'search',
+    gsrlimit: String(Math.max(4, Math.min(10, limit * 3))),
+    gsrsearch: query,
+    prop: 'pageimages',
+    piprop: 'thumbnail',
+    pithumbsize: '960',
+  });
+  try {
+    const res = await fetch(`https://${host}/w/api.php?${params.toString()}`, {
+      headers: { 'User-Agent': 'StilMixer/1.0 (https://github.com/belalangkamp-ops/StilMixer---Design-Finder)' },
+    });
+    if (!res.ok) return [];
+    const data = (await res.json()) as {
+      error?: unknown;
+      query?: {
+        pages?: Record<
+          string,
+          {
+            title?: string;
+            index?: number;
+            thumbnail?: { source?: string };
+          }
+        >;
+      };
+    };
+    if (data.error) return [];
+    const pages = Object.values(data.query?.pages ?? {}).sort(
+      (a, b) => (a.index ?? 999) - (b.index ?? 999),
+    );
+    const out: { url: string; title: string; credit: string }[] = [];
+    for (const page of pages) {
+      const url = page.thumbnail?.source || '';
+      if (!url || !isSafeHttpsImageUrl(url)) continue;
+      if (/\.svg(\.png)?(\?|$)/i.test(url)) continue;
+      out.push({
+        url,
+        title: (page.title || query).slice(0, 80),
+        credit,
+      });
+      if (out.length >= limit) break;
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+const NOISY_IMAGE_WORDS = new Set([
+  'minecraft', 'roblox', 'fortnite', 'pixel', 'pixelated', 'voxel', 'style',
+  'aesthetic', 'theme', 'themed', 'background', 'wallpaper', 'banner', 'hero',
+  'photo', 'image', 'picture', 'illustration', 'art', 'hd', '4k', 'realistic',
+  'cute', 'cool', 'modern', 'minimal', 'minimalist', 'green', 'blue', 'dark', 'light',
+]);
+
+function buildImageQueryCandidates(raw: string): string[] {
+  const cleaned = raw.trim().slice(0, 80);
+  if (!cleaned) return [];
+  const candidates: string[] = [cleaned];
+  const words = cleaned.toLowerCase().split(/[^a-z0-9äöüß]+/).filter((w) => w.length >= 3);
+  const core = words.filter((w) => !NOISY_IMAGE_WORDS.has(w));
+  if (core.length >= 2) {
+    const two = core.slice(0, 2).join(' ');
+    if (two !== cleaned.toLowerCase()) candidates.push(two);
+  }
+  if (core.length >= 1) {
+    const one = core[0];
+    if (!candidates.some((c) => c.toLowerCase() === one)) candidates.push(one);
+  }
+  return candidates.slice(0, 3);
+}
+
+async function searchWikimediaCommonsOnce(
+  cleaned: string,
+  limit: number,
+): Promise<{ url: string; title: string; credit: string }[]> {
+  const params = new URLSearchParams({
+    action: 'query',
+    format: 'json',
+    generator: 'search',
+    gsrnamespace: '6',
+    gsrlimit: String(Math.max(1, Math.min(8, limit * 2))),
+    gsrsearch: `${cleaned} filetype:bitmap`,
+    prop: 'imageinfo',
+    iiprop: 'url|mime|size',
+    iiurlwidth: '960',
+  });
+
+  try {
+    const res = await fetch(`https://commons.wikimedia.org/w/api.php?${params.toString()}`, {
+      headers: { 'User-Agent': 'StilMixer/1.0 (https://github.com/belalangkamp-ops/StilMixer---Design-Finder)' },
+    });
+    if (!res.ok) return [];
+    const data = (await res.json()) as {
+      error?: unknown;
+      query?: {
+        pages?: Record<
+          string,
+          {
+            title?: string;
+            imageinfo?: { url?: string; thumburl?: string; mime?: string }[];
+          }
+        >;
+      };
+    };
+    if (data.error) return [];
+    const pages = Object.values(data.query?.pages ?? {});
+    const out: { url: string; title: string; credit: string }[] = [];
+    for (const page of pages) {
+      const info = page.imageinfo?.[0];
+      if (!info) continue;
+      if (info.mime && !/^image\/(jpeg|png|webp)$/i.test(info.mime)) continue;
+      const url = info.thumburl || info.url || '';
+      if (!isSafeHttpsImageUrl(url)) continue;
+      out.push({
+        url,
+        title: (page.title || cleaned).replace(/^File:/i, '').replace(/\.[a-z0-9]+$/i, ''),
+        credit: 'Wikimedia Commons',
+      });
+      if (out.length >= limit) break;
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+async function searchWikimediaCommonsServer(
+  query: string,
+  limit = 4,
+): Promise<{ url: string; title: string; credit: string }[]> {
+  const candidates = buildImageQueryCandidates(query);
+  for (const candidate of candidates) {
+    const commonsHits = await searchWikimediaCommonsOnce(candidate, limit);
+    if (commonsHits.length > 0) return commonsHits;
+    const enHits = await fetchWikipediaPageImagesServer('en.wikipedia.org', candidate, limit, 'Wikipedia / Wikimedia');
+    if (enHits.length > 0) return enHits;
+    const deHits = await fetchWikipediaPageImagesServer('de.wikipedia.org', candidate, limit, 'Wikipedia / Wikimedia');
+    if (deHits.length > 0) return deHits;
+  }
+  return [];
+}
 
 function sanitizeCatalog(raw: unknown): CatalogItemInput[] {
   if (!Array.isArray(raw)) return [];
@@ -120,14 +466,60 @@ function sanitizeCategories(raw: unknown): CategoryInput[] {
   return out;
 }
 
+const ALLOWED_IMAGE_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const MAX_IMAGE_BASE64_LENGTH = 1_500_000;
+const BASE64_PATTERN = /^[A-Za-z0-9+/=]+$/;
+
+interface PreviewImageInput {
+  mimeType: 'image/jpeg' | 'image/png' | 'image/webp';
+  data: string;
+}
+
+function sanitizePreviewImage(
+  raw: unknown,
+): { ok: true; value?: PreviewImageInput } | { ok: false; error: string } {
+  if (raw === undefined || raw === null) {
+    return { ok: true };
+  }
+  if (typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ok: false, error: 'Ungültiges Vorschaubild-Format.' };
+  }
+  const obj = raw as Record<string, unknown>;
+  const mimeType = typeof obj.mimeType === 'string' ? obj.mimeType.trim().toLowerCase() : '';
+  if (!ALLOWED_IMAGE_MIME_TYPES.has(mimeType)) {
+    return { ok: false, error: 'Nicht unterstütztes Bildformat für die Vorschau.' };
+  }
+  const data = typeof obj.data === 'string' ? obj.data.trim() : '';
+  if (!data || data.length > MAX_IMAGE_BASE64_LENGTH || !BASE64_PATTERN.test(data)) {
+    return { ok: false, error: 'Das Vorschaubild ist leer, fehlerhaft oder zu groß.' };
+  }
+  return {
+    ok: true,
+    value: {
+      mimeType: mimeType as PreviewImageInput['mimeType'],
+      data,
+    },
+  };
+}
+
 async function startServer() {
   const app = express();
-  app.use(express.json({ limit: '768kb' }));
+  app.use(express.json({ limit: '3mb' }));
 
   app.get('/api/ai/status', (_req, res) => {
     const apiKey = process.env.GEMINI_API_KEY?.trim();
     const hasServerKey = Boolean(apiKey && apiKey !== 'MY_GEMINI_API_KEY');
     return res.json({ hasServerKey });
+  });
+
+  app.get('/api/images/search', async (req, res) => {
+    const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 80) : '';
+    const limit = Math.max(1, Math.min(8, Number(req.query.limit) || 4));
+    if (!q) {
+      return res.json({ results: [] });
+    }
+    const results = await searchWikimediaCommonsServer(q, limit);
+    return res.json({ results });
   });
 
   app.post('/api/ai/recommend', async (req, res) => {
@@ -157,6 +549,25 @@ async function startServer() {
         : [];
       const currentTemplateId = typeof body.currentTemplateId === 'string' ? body.currentTemplateId : 'profile';
       const currentAppearance = body.currentAppearance === 'light' ? 'light' : 'dark';
+      const isRefinementPass = body.isRefinementPass === true;
+      const rawFreedom = body.freedomSettings && typeof body.freedomSettings === 'object'
+        ? (body.freedomSettings as Record<string, unknown>)
+        : {};
+      const freedom = {
+        allowCustomLook: rawFreedom.allowCustomLook !== false,
+        allowWebImages: rawFreedom.allowWebImages !== false,
+        allowCustomBlocks: rawFreedom.allowCustomBlocks !== false,
+      };
+      const aiSummary =
+        typeof body.aiCreationsSummary === 'string'
+          ? body.aiCreationsSummary.trim().slice(0, 800)
+          : '';
+
+      const imageCheck = sanitizePreviewImage(body.previewImage);
+      if (!imageCheck.ok) {
+        return res.status(400).json({ error: imageCheck.error });
+      }
+      const previewImage = imageCheck.value;
 
       const validIdSet = new Set(catalog.map((c) => c.id));
 
@@ -180,34 +591,86 @@ async function startServer() {
         .map((c) => `${c.id}(${c.label}):${c.subgroups.map((s) => s.id).join(',')}`)
         .join('\n');
 
-      const systemInstruction = [
-        'Du bist der freundliche Design-Assistent von StyleMixer (StilMixer).',
+      const rules = [
+        'Du bist der kreative Design-Assistent von StyleMixer (StilMixer).',
         'Regeln:',
-        '1. Prüfe den gesamten Katalog und baue einen harmonischen Mix (3–14 Bausteine) für den Nutzerwunsch.',
-        '2. `selectedIds` darf NUR exakte IDs aus dem Katalog enthalten. Niemals IDs erfinden.',
-        '3. Echte Lücken (fehlende Sticker, Effekte, Hintergründe, Stile, Schriften) separat in `missingBlocks` eintragen (name, category=categoryId, subgroup=subgroupId, description, reason). Sonst `[]`.',
-        '4. Falls `missingBlocks` nicht leer ist, erwähne sie kurz in `reply` (auf die Ideen-Liste gesetzt).',
-        '5. `appearance` (light|dark, nur Demo-Webseite) konsistent zu Polaritäts-Bausteinen (`col-light` vs. `col-dark`/`col-oled`). Passende `templateId` und optional `colorFocus`.',
+        '1. Prüfe den gesamten Katalog und baue einen ausgewogenen, aufgeräumten Mix (ideal 5–9 Bausteine, maximal 12) für den Nutzerwunsch. Weniger ist mehr!',
+        '2. Vermeide Überladung: Maximal 1 dominantes Muster/Hintergrundmotiv, maximal 1 Sticker-Set, höchstens 1–2 Licht-/Glow-/Effekt-Bausteine. Achte auf ruhige Flächen, gute Lesbarkeit und starken Kontrast.',
+        '3. `selectedIds` darf NUR exakte IDs aus dem Katalog enthalten. Niemals IDs erfinden.',
+        '4. Echte Lücken (fehlende Sticker, Effekte, Hintergründe, Stile, Schriften) separat in `missingBlocks` eintragen (name, category=categoryId, subgroup=subgroupId, description, reason). Sonst `[]`.',
+        '5. `appearance` (light|dark, nur Demo-Webseite) konsistent zu Polaritäts-Bausteinen. Passende `templateId` und optional `colorFocus`.',
         '6. Antworte kurz, freundlich und auf Deutsch.',
-      ].join('\n');
+      ];
+
+      if (freedom.allowCustomLook) {
+        rules.push(
+          '7. FREIHEIT AKTIV: Wenn der Wunsch eine eigene Welt/Optik erfordert (z. B. Minecraft, Retro-OS, Terminal, Comic, Blueprint, Pergament, Gaming-HUD, eigener Shop/Portal-Aufbau), gestalte die Seite komplett frei über `customTheme` (alle Fenster, Farben, Muster, Schriften, Buttons) und `customLayout` (kurzes `tabLabel`, z. B. "Minecraft-Welt", und 3–7 Sektionen wie hero, inventory, cards, stats, gallery, banner, steps, text-window, ticker, form). Für Minecraft: windowChrome="minecraft", bgPattern="pixel-grass" oder "pixel-stone", fontFamily="pixel", buttonStyle="minecraft", cardShadow="minecraft-bevel", navStyle="minecraft-hotbar", pixelated=true, cardRadius=0.',
+        );
+      }
+      if (freedom.allowCustomBlocks) {
+        rules.push(
+          '8. KI-BAUSTEINE AKTIV: Jedes Teil, das im Katalog fehlt, kannst du zusätzlich direkt als funktionierenden Baustein in `customBlocks` anlegen (mit `name`, `description`, `replaces`, optionalem `cssEffect`).',
+        );
+      }
+      if (freedom.allowWebImages) {
+        rules.push(
+          '9. WEB-BILDER AKTIV: Du darfst in `imageRequests` bis zu 3 echte Web-Bilder anfordern. Nutze als `query` immer einen KURZEN englischen Motiv-Begriff (1–3 Wörter, z. B. "pine forest", "wooden cabin", "sunset mountain" — keine langen Sätze oder "minecraft/pixel" als Suchwort!) und gestalte das Bild exakt mit `placement` (background|hero|banner|card|floating), `frame` (pixel|wooden|neon|glass|polaroid|thick|thin|double|dashed|none), `opacity`, `blur`, `pixelated`, `borderRadius`, `rotation` usw. Verknüpfe `imageId` in `customLayout`-Sektionen!',
+        );
+      }
+      if (previewImage) {
+        rules.push(
+          '10. Du erhältst ein aktuelles Vorschaubild der Demo-Webseite. Prüfe es visuell auf Überladung, Unruhe, Kontrast und Stilbrüche und gehe in `reply` kurz darauf ein, was dir im Bild aufgefallen ist.',
+        );
+      }
+      if (isRefinementPass) {
+        rules.push(
+          '11. Dies ist der automatische Verbesserungs-Durchlauf: Nimm den Entwurf im Vorschaubild kritisch unter die Lupe, räume Unstimmigkeiten konsequent auf und liefere die verfeinerte Endfassung.',
+        );
+      }
+
+      const systemInstruction = rules.join('\n');
+
+      const headerLines = [
+        isRefinementPass ? `Verbesserungs-Auftrag: "${prompt}"` : `Wunsch: "${prompt}"`,
+        `Aktuell: tpl=${currentTemplateId}, mode=${currentAppearance}, ids=[${activeIds.join(',')}]`,
+      ];
+      if (aiSummary) {
+        headerLines.push(`Bereits aktive KI-Kreationen: ${aiSummary}`);
+      }
+      if (previewImage) {
+        headerLines.push('Hinweis: Das beigefügte Bild zeigt die aktuelle Demo-Webseite.');
+      }
 
       const userMessage = [
-        `Wunsch: "${prompt}"`,
-        `Aktuell: tpl=${currentTemplateId}, mode=${currentAppearance}, ids=[${activeIds.join(',')}]`,
+        ...headerLines,
         `Kategorien:\n${categoriesText}`,
         `Katalog (${catalog.length} Bausteine, Format [kat/sub] id:Name|...):\n${catalogText}`,
       ].join('\n\n');
 
+      const interactionInput = previewImage
+        ? [
+            {
+              type: 'image' as const,
+              mime_type: previewImage.mimeType,
+              data: previewImage.data,
+            },
+            {
+              type: 'text' as const,
+              text: userMessage,
+            },
+          ]
+        : userMessage;
+
       const interaction = await ai.interactions.create({
         model: 'gemini-3.5-flash-lite',
-        input: userMessage,
+        input: interactionInput,
         system_instruction: systemInstruction,
         store: false,
         generation_config: { thinking_level: 'low' },
         response_format: {
           type: 'text',
           mime_type: 'application/json',
-          schema: RESPONSE_SCHEMA,
+          schema: buildResponseSchema(freedom),
         },
       });
 
@@ -230,6 +693,46 @@ async function startServer() {
         .map((id) => id.trim())
         .filter((id, idx, arr) => validIdSet.has(id) && arr.indexOf(id) === idx);
 
+      const customTheme = freedom.allowCustomLook ? sanitizeAiCustomTheme(parsed.customTheme) : null;
+      const customLayout = freedom.allowCustomLook ? sanitizeAiCustomLayout(parsed.customLayout) : null;
+      const customBlocks = freedom.allowCustomBlocks ? sanitizeAiCustomBlocks(parsed.customBlocks) : [];
+      const imageRequests = freedom.allowWebImages ? sanitizeAiImageRequests(parsed.imageRequests) : [];
+
+      const webImages = freedom.allowWebImages && imageRequests.length > 0
+        ? (
+            await Promise.all(
+              imageRequests.slice(0, 4).map(async (imgReq) => {
+                const hits = await searchWikimediaCommonsServer(imgReq.query, 2);
+                const hit = hits[0];
+                if (!hit) return null;
+                return {
+                  id: imgReq.id,
+                  url: hit.url,
+                  alt: imgReq.alt || hit.title,
+                  query: imgReq.query,
+                  credit: hit.credit,
+                  placement: imgReq.placement,
+                  frame: imgReq.frame ?? (customTheme?.windowChrome === 'minecraft' ? 'pixel' : 'thin'),
+                  borderColor: imgReq.borderColor ?? customTheme?.accent ?? 'rgba(255,255,255,0.45)',
+                  borderRadius: imgReq.borderRadius ?? (imgReq.frame === 'pixel' || customTheme?.windowChrome === 'minecraft' ? 0 : 12),
+                  opacity: imgReq.opacity ?? (imgReq.placement === 'background' ? 0.32 : 1),
+                  blur: imgReq.blur ?? 0,
+                  grayscale: imgReq.grayscale ?? 0,
+                  saturate: imgReq.saturate ?? 100,
+                  contrast: imgReq.contrast ?? 100,
+                  brightness: imgReq.brightness ?? 100,
+                  objectFit: imgReq.objectFit ?? 'cover',
+                  pixelated: imgReq.pixelated ?? (imgReq.frame === 'pixel' || customTheme?.pixelated === true),
+                  shadow: imgReq.shadow ?? (customTheme?.windowChrome === 'minecraft' ? 'hard-pixel' : 'soft'),
+                  overlayTint: imgReq.overlayTint,
+                  rotation: imgReq.rotation ?? 0,
+                  widthPercent: imgReq.widthPercent ?? 100,
+                };
+              }),
+            )
+          ).filter((x) => Boolean(x))
+        : [];
+
       return res.json({
         reply: parsed.reply,
         selectedIds: validSelectedIds,
@@ -237,6 +740,12 @@ async function startServer() {
         appearance: parsed.appearance,
         colorFocus: parsed.colorFocus,
         missingBlocks: Array.isArray(parsed.missingBlocks) ? parsed.missingBlocks : [],
+        customTheme,
+        customLayout,
+        customBlocks,
+        imageRequests,
+        webImages,
+        useCustomLayout: Boolean(customLayout),
       });
     } catch (err: unknown) {
       console.error('[/api/ai/recommend] error:', err);

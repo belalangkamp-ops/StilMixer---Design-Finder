@@ -276,6 +276,302 @@ export interface BacklogBlockItem extends MissingBlockProposal {
   lastSeenAt: number;
 }
 
+export interface AiFreedomSettings {
+  /** Erlaubt der KI einen komplett eigenen Look (Farben, Fenster-Design, Schriften) und eigenen Seitenaufbau */
+  allowCustomLook: boolean;
+  /** Erlaubt der KI echte Bilder aus dem Netz einzufügen (Rahmen, Transparenz, Filter usw.) */
+  allowWebImages: boolean;
+  /** Erlaubt der KI fehlende Bausteine durch eigene KI-Bausteine zu ersetzen */
+  allowCustomBlocks: boolean;
+  /** Speichert KI-Aufbauten, KI-Bausteine, KI-Looks und KI-Bilder lokal im Browser */
+  persistLocally: boolean;
+}
+
+export type AiImagePlacement = 'background' | 'hero' | 'banner' | 'card' | 'floating';
+export type AiImageFrame =
+  | 'none'
+  | 'thin'
+  | 'thick'
+  | 'pixel'
+  | 'neon'
+  | 'glass'
+  | 'double'
+  | 'polaroid'
+  | 'dashed'
+  | 'wooden';
+export type AiImageShadow = 'none' | 'soft' | 'hard-pixel' | 'glow';
+export type AiImageFit = 'cover' | 'contain' | 'fill';
+
+export interface AiImageRequest {
+  id: string;
+  query: string;
+  alt: string;
+  placement: AiImagePlacement;
+  frame?: AiImageFrame;
+  borderColor?: string;
+  borderRadius?: number;
+  opacity?: number;
+  blur?: number;
+  grayscale?: number;
+  saturate?: number;
+  contrast?: number;
+  brightness?: number;
+  objectFit?: AiImageFit;
+  pixelated?: boolean;
+  shadow?: AiImageShadow;
+  overlayTint?: string;
+  rotation?: number;
+  widthPercent?: number;
+}
+
+export interface AiWebImage {
+  id: string;
+  url: string;
+  alt: string;
+  query: string;
+  credit?: string;
+  placement: AiImagePlacement;
+  frame: AiImageFrame;
+  borderColor: string;
+  borderRadius: number;
+  opacity: number;
+  blur: number;
+  grayscale: number;
+  saturate: number;
+  contrast: number;
+  brightness: number;
+  objectFit: AiImageFit;
+  pixelated: boolean;
+  shadow: AiImageShadow;
+  overlayTint?: string;
+  rotation: number;
+  widthPercent: number;
+}
+
+export type AiWindowChrome =
+  | 'default'
+  | 'minecraft'
+  | 'retro-os'
+  | 'terminal'
+  | 'blueprint'
+  | 'comic'
+  | 'glass-hud'
+  | 'parchment'
+  | 'neon-frame';
+
+export type AiBgPattern =
+  | 'none'
+  | 'grid'
+  | 'pixel-grass'
+  | 'pixel-stone'
+  | 'dots'
+  | 'stripes'
+  | 'scanlines'
+  | 'stars'
+  | 'wood-grain'
+  | 'blueprint'
+  | 'checker';
+
+export type AiFontPreset =
+  | 'sans'
+  | 'pixel'
+  | 'mono'
+  | 'serif'
+  | 'rounded'
+  | 'display'
+  | 'comic'
+  | 'handwriting';
+
+export type AiButtonStyle =
+  | 'default'
+  | 'minecraft'
+  | 'retro-bevel'
+  | 'pill'
+  | 'outline'
+  | 'comic'
+  | 'neon'
+  | 'glass';
+
+export type AiNavStyle =
+  | 'default'
+  | 'minecraft-hotbar'
+  | 'retro-bar'
+  | 'minimal'
+  | 'floating'
+  | 'terminal-bar';
+
+export type AiExtraEffect =
+  | 'none'
+  | 'scanlines'
+  | 'vignette'
+  | 'floating-pixels'
+  | 'crt-glow'
+  | 'sparkle'
+  | 'paper-grain';
+
+export interface AiCustomTheme {
+  name: string;
+  summary: string;
+  bg: string;
+  bgPattern: AiBgPattern;
+  bgPatternColor: string;
+  bgSize: number;
+  surface: string;
+  surfaceAlt: string;
+  surfaceBorder: string;
+  surfaceBorderWidth: number;
+  surfaceBorderStyle: 'solid' | 'dashed' | 'dotted' | 'double' | 'ridge' | 'groove' | 'outset' | 'inset';
+  windowChrome: AiWindowChrome;
+  cardShadow: 'none' | 'soft' | 'pixel-hard' | 'minecraft-bevel' | 'neon' | 'comic';
+  cardRadius: number;
+  buttonRadius: number;
+  buttonStyle: AiButtonStyle;
+  text: string;
+  muted: string;
+  accent: string;
+  accent2: string;
+  accentText: string;
+  fontFamily: AiFontPreset;
+  headingTransform: 'none' | 'uppercase' | 'lowercase';
+  pixelated: boolean;
+  letterSpacing: number;
+  navStyle: AiNavStyle;
+  extraEffect: AiExtraEffect;
+}
+
+export interface AiCustomBlock {
+  id: string;
+  name: string;
+  description: string;
+  category: string;
+  replaces?: string;
+  enabled: boolean;
+  accentColor: string;
+  /** Optionale sichere Theme-Anpassung beim Ein-/Ausschalten */
+  cssEffect?: Partial<
+    Pick<
+      AiCustomTheme,
+      | 'bgPattern'
+      | 'windowChrome'
+      | 'extraEffect'
+      | 'fontFamily'
+      | 'pixelated'
+      | 'buttonStyle'
+      | 'cardShadow'
+      | 'accent'
+      | 'surfaceBorder'
+    >
+  >;
+}
+
+export type AiLayoutSection =
+  | {
+      type: 'hero';
+      badge?: string;
+      title: string;
+      subtitle: string;
+      primaryBtn: string;
+      secondaryBtn?: string;
+      imageId?: string;
+    }
+  | {
+      type: 'cards';
+      heading?: string;
+      columns: 1 | 2 | 3 | 4;
+      items: {
+        kicker?: string;
+        title: string;
+        text: string;
+        meta?: string;
+        badge?: string;
+        icon?: string;
+        imageId?: string;
+      }[];
+    }
+  | {
+      type: 'inventory';
+      heading?: string;
+      slots: {
+        icon: string;
+        label: string;
+        value?: string;
+        count?: number;
+        active?: boolean;
+        rarity?: 'common' | 'rare' | 'epic' | 'legendary';
+      }[];
+    }
+  | {
+      type: 'gallery';
+      heading?: string;
+      columns: 2 | 3;
+      items: {
+        imageId?: string;
+        caption: string;
+        tag?: string;
+      }[];
+    }
+  | {
+      type: 'banner';
+      title: string;
+      text: string;
+      accentLabel?: string;
+      icon?: string;
+    }
+  | {
+      type: 'stats';
+      items: { value: string; label: string }[];
+    }
+  | {
+      type: 'steps';
+      heading?: string;
+      items: { step: string; title: string; text: string }[];
+    }
+  | {
+      type: 'text-window';
+      title: string;
+      body: string;
+      bullets?: string[];
+      buttonLabel?: string;
+    }
+  | {
+      type: 'ticker';
+      items: string[];
+    }
+  | {
+      type: 'form';
+      title: string;
+      subtitle: string;
+      fieldLabel: string;
+      placeholder: string;
+      emailLabel: string;
+      submitLabel: string;
+      successText: string;
+    };
+
+export interface AiCustomLayout {
+  id: string;
+  /** Kurze Überschrift für den Tab bei den Aufbauarten, z. B. "Minecraft-Welt" */
+  tabLabel: string;
+  brand: string;
+  badge?: string;
+  navLinks: string[];
+  navCta: string;
+  footerNote: string;
+  sections: AiLayoutSection[];
+  createdAt: number;
+}
+
+export interface AiCreationsState {
+  /** Ob der eigene KI-Look (Theme) aktuell auf der Demo-Webseite aktiv ist */
+  themeEnabled: boolean;
+  customTheme: AiCustomTheme | null;
+  customLayouts: AiCustomLayout[];
+  activeLayoutId: string | null;
+  customBlocks: AiCustomBlock[];
+  webImages: AiWebImage[];
+  updatedAt: number;
+}
+
 export interface AiMixSuggestion {
   reply: string;
   selectedIds: string[];
@@ -289,6 +585,20 @@ export interface AiMixSuggestion {
     strength: number;
   };
   missingBlocks: MissingBlockProposal[];
+  customTheme?: AiCustomTheme | null;
+  customLayout?: AiCustomLayout | null;
+  customBlocks?: AiCustomBlock[];
+  imageRequests?: AiImageRequest[];
+  webImages?: AiWebImage[];
+  useCustomLayout?: boolean;
+}
+
+export type PreviewSnapshotMimeType = 'image/jpeg' | 'image/png' | 'image/webp';
+
+export interface PreviewSnapshotPayload {
+  mimeType: PreviewSnapshotMimeType;
+  /** Reines Base64 ohne data:-URL-Präfix */
+  data: string;
 }
 
 export interface AssistantMessage {
@@ -298,6 +608,8 @@ export interface AssistantMessage {
   suggestion?: AiMixSuggestion;
   isError?: boolean;
   needsApiKey?: boolean;
+  usedPreviewImage?: boolean;
+  refinedWithPreview?: boolean;
   createdAt: number;
 }
 

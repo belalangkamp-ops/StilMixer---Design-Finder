@@ -840,6 +840,52 @@ export async function renderDesignBriefPng(options: DesignBriefPngOptions): Prom
   return canvas.toDataURL('image/png');
 }
 
+/**
+ * Erzeugt ein kompaktes JPEG-Vorschaubild der aktuellen Demo-Webseite
+ * (max. 768px breit) für den KI-Assistenten — ohne externe Bibliotheken
+ * und sparsam im Token- und Übertragungsverbrauch.
+ */
+export async function captureCompactPreviewJpeg(
+  options: PreviewPngOptions,
+  maxWidth = 768,
+  quality = 0.72,
+): Promise<{ mimeType: 'image/jpeg'; data: string; dataUrl: string }> {
+  const pngDataUrl = await renderPreviewPng(options);
+  const img = await loadImage(pngDataUrl);
+  if (!img || img.width <= 0 || img.height <= 0) {
+    throw new Error('Vorschaubild konnte nicht geladen werden.');
+  }
+
+  const scale = Math.min(1, maxWidth / img.width);
+  const targetW = Math.max(1, Math.round(img.width * scale));
+  const targetH = Math.max(1, Math.round(img.height * scale));
+
+  const outCanvas = document.createElement('canvas');
+  outCanvas.width = targetW;
+  outCanvas.height = targetH;
+  const outCtx = outCanvas.getContext('2d');
+  if (!outCtx) {
+    throw new Error('Canvas-Kontext für Vorschaubild nicht verfügbar.');
+  }
+
+  outCtx.fillStyle = options.appearance === 'dark' ? '#0f172a' : '#ffffff';
+  outCtx.fillRect(0, 0, targetW, targetH);
+  outCtx.drawImage(img, 0, 0, targetW, targetH);
+
+  const dataUrl = outCanvas.toDataURL('image/jpeg', quality);
+  const prefix = 'data:image/jpeg;base64,';
+  const base64 = dataUrl.startsWith(prefix) ? dataUrl.slice(prefix.length) : dataUrl.split(',')[1] || '';
+  if (!base64) {
+    throw new Error('Base64-Export des Vorschaubildes fehlgeschlagen.');
+  }
+
+  return {
+    mimeType: 'image/jpeg',
+    data: base64,
+    dataUrl,
+  };
+}
+
 /** Löst einen sauberen lokalen PNG-Download im Browser aus. */
 export function downloadDataUrl(dataUrl: string, filename: string) {
   const link = document.createElement('a');
