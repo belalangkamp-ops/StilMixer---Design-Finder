@@ -18,6 +18,7 @@ import {
   generateSurpriseState,
   hexToHsl,
   hslToHex,
+  resolveEffectivePromptMode,
   toggleBlockWithAppearance,
 } from './styleEngine';
 
@@ -622,6 +623,27 @@ test('buildAiDesignPrompt includes KI-Assistent topic, custom look, layout expla
   assert.ok(withCode.includes('<div class="win">Hallo Welt</div>'));
   assert.ok(withCode.includes('.win { border: 2px outset #fff; }'));
   assert.ok(withCode.includes('console.log("retro");'));
+});
+
+test('resolveEffectivePromptMode and buildAiDesignPrompt upgrade simple/medium UI modes to Erweitert when advanced blocks or AI creations are active', () => {
+  const advancedOnlyBlock = STYLE_BLOCKS.find((b) => !MEDIUM_MODE_IDS.includes(b.id));
+  assert.ok(advancedOnlyBlock, 'Expected at least one advanced-only block');
+
+  assert.equal(resolveEffectivePromptMode('simple', ['pat-dot-grid'], false), 'simple');
+  assert.equal(resolveEffectivePromptMode('medium', ['pat-dot-grid'], false), 'medium');
+  assert.equal(resolveEffectivePromptMode('simple', [advancedOnlyBlock.id], false), 'advanced');
+  assert.equal(resolveEffectivePromptMode('medium', [advancedOnlyBlock.id], false), 'advanced');
+  assert.equal(resolveEffectivePromptMode('simple', ['pat-dot-grid'], true), 'advanced');
+
+  const upgradedPrompt = buildAiDesignPrompt({
+    activeIds: [advancedOnlyBlock.id],
+    colorFocus: { enabled: false, hex: '#16A34A', name: 'Grün', strength: 75 },
+    appearance: 'dark',
+    mode: 'simple',
+    lookup: STYLE_BLOCKS_BY_ID,
+  });
+  assert.ok(upgradedPrompt.includes('Detailgrad: Erweitert'));
+  assert.ok(upgradedPrompt.includes(advancedOnlyBlock.name));
 });
 
 

@@ -233,14 +233,27 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   Damit der KI-Assistent auch auf GitHub Pages (ohne eigenen Server) funktioniert, kannst du hier deinen eigenen Gemini API-Key eintragen. Er wird ausschließlich lokal in diesem Browser gespeichert.
                 </p>
               </div>
+            </div>
+
+            {/* Direkter Link & Kurz-Anleitung, wo man den Key schnell herbekommt */}
+            <div className="mt-3 p-3 rounded-xl border border-cyan-500/35 dark:border-cyan-400/30 bg-cyan-500/8 dark:bg-cyan-500/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div className="min-w-0 space-y-0.5">
+                <p className="text-xs font-semibold text-[#0f172a] dark:text-[#f8fafc]">
+                  Noch keinen API-Key? So geht&apos;s in unter 1 Minute:
+                </p>
+                <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-snug">
+                  1. Link öffnen &amp; mit Google anmelden · 2. <strong className="font-semibold">„API-Schlüssel erstellen“</strong> klicken · 3. Kopieren &amp; unten einfügen.
+                </p>
+              </div>
               <a
                 href={GOOGLE_AI_STUDIO_KEY_URL}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-[11px] font-semibold text-cyan-700 dark:text-cyan-400 hover:underline whitespace-nowrap shrink-0 mt-0.5"
+                data-testid="settings-get-api-key-link"
+                className="sm-rgb-btn-primary inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-xl text-[11px] font-bold whitespace-nowrap shrink-0 cursor-pointer"
               >
-                Key erstellen
-                <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                <span>API-Key holen (Google AI Studio)</span>
+                <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
               </a>
             </div>
 

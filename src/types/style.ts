@@ -575,6 +575,16 @@ export interface AiCustomLayout {
   createdAt: number;
 }
 
+export interface AiFreeCanvasVariant {
+  /** Komplett angepasstes CSS für diesen Hell-/Dunkel-Modus */
+  css: string;
+  /** Optional angepasstes HTML (falls Inline-Farben/Klassen umgestellt wurden) */
+  html?: string;
+  /** Optional angepasstes JS (falls Canvas/Zeichenfarben umgestellt wurden) */
+  js?: string;
+  createdAt: number;
+}
+
 export interface AiFreeCanvas {
   id: string;
   /** Kurze Überschrift für den Tab bei den Aufbauarten, z. B. "Minecraft-Welt" */
@@ -593,6 +603,10 @@ export interface AiFreeCanvas {
   js?: string;
   /** Optionale Google Fonts (z. B. ["Silkscreen", "Orbitron"]) */
   googleFonts?: string[];
+  /** Ursprünglicher Modus, in dem der Entwurf zuerst erstellt wurde */
+  sourceAppearance?: AppearanceMode;
+  /** Gespeicherte Varianten für Hell- und Dunkelmodus */
+  appearanceVariants?: Partial<Record<AppearanceMode, AiFreeCanvasVariant>>;
   createdAt: number;
 }
 
@@ -611,6 +625,75 @@ export interface AiCreationsState {
   updatedAt: number;
 }
 
+export type AiAppAction =
+  | { type: 'set_mode'; mode: ExperienceMode }
+  | { type: 'set_device'; deviceMode: DeviceMode }
+  | { type: 'set_fullscreen'; enabled: boolean }
+  | { type: 'set_template'; templateId: DemoTemplateId }
+  | { type: 'select_free_canvas'; canvasId?: string; query?: string }
+  | { type: 'select_custom_layout'; layoutId?: string; query?: string }
+  | { type: 'toggle_ai_theme'; enabled: boolean }
+  | { type: 'set_topic'; topic: string }
+  | { type: 'surprise_mix' }
+  | { type: 'one_per_category' }
+  | { type: 'reset_mix' }
+  | { type: 'save_favorite'; name?: string }
+  | { type: 'load_favorite'; favoriteId?: string; favoriteName?: string }
+  | { type: 'rename_favorite'; favoriteId?: string; oldName?: string; newName: string }
+  | { type: 'delete_favorite'; favoriteId?: string; favoriteName?: string }
+  | { type: 'set_freedom_settings'; settings: Partial<AiFreedomSettings> }
+  | { type: 'set_auto_save_chat'; enabled: boolean }
+  | { type: 'clear_ai_creations' }
+  | { type: 'open_dialog'; dialog: 'favorites' | 'export' | 'backlog' | 'settings' | 'promo' }
+  | { type: 'new_chat' }
+  | { type: 'favorite_current_chat'; enabled?: boolean };
+
+export type AiApprovalKind = 'enable_freedom' | 'favorites_access' | 'confirm_actions';
+
+export interface AiApprovalRequest {
+  id: string;
+  kind: AiApprovalKind;
+  title: string;
+  description: string;
+  status: 'pending' | 'approved' | 'rejected';
+  proposedSettings?: Partial<AiFreedomSettings>;
+  actions?: AiAppAction[];
+  resumePrompt?: string;
+}
+
+export interface AiFavoriteSummary {
+  id: string;
+  name: string;
+  templateId: DemoTemplateId;
+  appearance: AppearanceMode;
+  topic?: string;
+}
+
+/**
+ * Sicherer Website-Kontext für den KI-Assistenten.
+ * Enthält BEWUSST niemals API-Keys, Key-Vorschauen oder Key-Status.
+ */
+export interface AiWebsiteContext {
+  mode: ExperienceMode;
+  deviceMode: DeviceMode;
+  previewFullscreen: boolean;
+  shellAppearance: AppearanceMode;
+  previewAppearance: AppearanceMode;
+  templateId: DemoTemplateId;
+  useFreeCanvas: boolean;
+  useCustomLayout: boolean;
+  themeEnabled: boolean;
+  topic?: string;
+  autoSaveInChat: boolean;
+  freedomSettings: AiFreedomSettings;
+  favoritesCount: number;
+  favoritesAccessGranted: boolean;
+  /** Wird ausschließlich befüllt, wenn `favoritesAccessGranted === true`. */
+  favoritesSummary?: AiFavoriteSummary[];
+  freeCanvases: { id: string; tabLabel: string; title: string }[];
+  customLayouts: { id: string; tabLabel: string }[];
+}
+
 export interface AiMixSuggestion {
   reply: string;
   /** Erkanntes kurzes Thema / Projekt-Motto (z. B. "Minecraft-Server") für den KI-Prompt */
@@ -619,6 +702,8 @@ export interface AiMixSuggestion {
   droppedInvalidIds: string[];
   templateId?: DemoTemplateId;
   appearance?: AppearanceMode;
+  /** Optionaler Hell-/Dunkel-Modus für die StyleMixer-App-Oberfläche/Seitenleiste */
+  shellAppearance?: AppearanceMode;
   colorFocus?: {
     enabled: boolean;
     hex: string;
@@ -634,6 +719,8 @@ export interface AiMixSuggestion {
   webImages?: AiWebImage[];
   useCustomLayout?: boolean;
   useFreeCanvas?: boolean;
+  actions?: AiAppAction[];
+  approvalRequest?: AiApprovalRequest | null;
 }
 
 export type PreviewSnapshotMimeType = 'image/jpeg' | 'image/png' | 'image/webp';
@@ -649,6 +736,9 @@ export interface AssistantMessage {
   role: 'user' | 'assistant';
   text: string;
   suggestion?: AiMixSuggestion;
+  approvalRequest?: AiApprovalRequest;
+  executedActions?: string[];
+  autoSavedFavoriteName?: string;
   isError?: boolean;
   needsApiKey?: boolean;
   usedPreviewImage?: boolean;
@@ -666,5 +756,4 @@ export interface AiChatSession {
   createdAt: number;
   updatedAt: number;
 }
-
 

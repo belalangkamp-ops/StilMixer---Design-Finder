@@ -26,12 +26,14 @@ import { getMediumModeBlocks } from './data/mediumMode';
 import { getSimpleModeBlocks } from './data/simpleMode';
 import { DEMO_TEMPLATE_LIST } from './data/templates';
 import {
+  AiAppAction,
   AiChatSession,
   AiCreationsState,
   AiFreeCanvas,
   AiFreedomSettings,
   AiMixSuggestion,
   AiWebImage,
+  AiWebsiteContext,
   AppearanceMode,
   AssistantMessage,
   BacklogBlockItem,
@@ -44,8 +46,15 @@ import {
   SavedMix,
 } from './types/style';
 import {
+  formatAiActionLabel,
+  loadChatAutoSaveSetting,
+  saveChatAutoSaveSetting,
+} from './utils/aiControl';
+import {
+  applyCanvasAppearanceVariant,
   clearStoredAiCreations,
   EMPTY_AI_CREATIONS,
+  hasCanvasAppearanceSupport,
   loadAiCreations,
   loadAiFreedomSettings,
   saveAiCreations,
@@ -63,9 +72,11 @@ import {
   saveMissingBlocks,
 } from './utils/missingBlocks';
 import {
+  AiRequestError,
   checkServerAiKeyStatus,
   clearUserApiKey,
   loadUserApiKey,
+  requestFreeCanvasAppearanceVariant,
   saveUserApiKey,
 } from './utils/aiRecommend';
 import {
@@ -76,6 +87,7 @@ import {
   saveFloatingPos,
 } from './utils/floatingDrag';
 import { DemoPreview } from './components/DemoPreview';
+import type { CanvasVariantUiState } from './components/FreeAiCanvasRenderer';
 import { MixerSidebar } from './components/MixerSidebar';
 import { FavoritesModal } from './components/FavoritesModal';
 import { ExportModal } from './components/ExportModal';
@@ -221,6 +233,8 @@ export default function App() {
   const [chatSessions, setChatSessions] = useState<AiChatSession[]>(() => loadChatHistory());
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
   const skipChatSyncRef = useRef<string | null>(null);
+  const [favoritesAccessGranted, setFavoritesAccessGranted] = useState<boolean>(false);
+  const [autoSaveInChat, setAutoSaveInChat] = useState<boolean>(() => loadChatAutoSaveSetting());
   const [favoritesOpen, setFavoritesOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -249,6 +263,8 @@ export default function App() {
   } | null>(null);
   const aiBtnDidDragRef = useRef(false);
   const [mobilePane, setMobilePane] = useState<'preview' | 'controls'>('preview');
+  const [canvasVariantState, setCanvasVariantState] = useState<CanvasVariantUiState | null>(null);
+  const generatingVariantKeysRef = useRef<Set<string>>(new Set());
   const previewContainerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -294,6 +310,33 @@ export default function App() {
         }
       } catch {
         // Fallback: randlose App-Vollbildansicht bleibt aktiv
+      }
+    }
+  };
+
+  const setFullscreenFromAssistant = (enabled: boolean) => {
+    setPreviewFullscreen(enabled);
+    const root = document.documentElement as HTMLElement & {
+      webkitRequestFullscreen?: () => Promise<void> | void;
+    };
+    const doc = document as Document & { webkitExitFullscreen?: () => Promise<void> | void };
+    if (enabled && !getFullscreenElement()) {
+      try {
+        const result = root.requestFullscreen?.() ?? root.webkitRequestFullscreen?.();
+        if (result && typeof (result as Promise<void>).catch === 'function') {
+          (result as Promise<void>).catch(() => {});
+        }
+      } catch {
+        // Fallback: randlose App-Vollbildansicht bleibt aktiv
+      }
+    } else if (!enabled && getFullscreenElement()) {
+      try {
+        const result = doc.exitFullscreen?.() ?? doc.webkitExitFullscreen?.();
+        if (result && typeof (result as Promise<void>).catch === 'function') {
+          (result as Promise<void>).catch(() => {});
+        }
+      } catch {
+        // bereits verlassen
       }
     }
   };
@@ -442,9 +485,94 @@ export default function App() {
     setShellAppearance(nextAppearance);
   };
 
+  const ensureCanvasAppearanceVariant = async (
+    canvas: AiFreeCanvas,
+    targetAppearance: AppearanceMode,
+    force = false,
+  ) => {
+    if (!force && hasCanvasAppearanceSupport(canvas, targetAppearance)) {
+      setCanvasVariantState((prev) =>
+        prev && prev.canvasId === canvas.id && prev.status === 'error' ? null : prev,
+      );
+      return;
+    }
+
+    const requestKey = `${canvas.id}:${targetAppearance}`;
+    if (generatingVariantKeysRef.current.has(requestKey)) {
+      return;
+    }
+
+    generatingVariantKeysRef.current.add(requestKey);
+    setCanvasVariantState({
+      canvasId: canvas.id,
+      targetAppearance,
+      status: 'loading',
+    });
+
+    const sourceOriginAppearance: AppearanceMode =
+      canvas.sourceAppearance ?? (targetAppearance === 'dark' ? 'light' : 'dark');
+    const sourceVariant = canvas.appearanceVariants?.[sourceOriginAppearance];
+    const sourceHtml = sourceVariant?.html?.trim() ? sourceVariant.html : canvas.html;
+    const sourceCss = sourceVariant?.css?.trim() ? sourceVariant.css : canvas.css;
+    const sourceJs = sourceVariant?.js !== undefined ? sourceVariant.js : canvas.js;
+
+    try {
+      const generatedVariant = await requestFreeCanvasAppearanceVariant(
+        {
+          title: canvas.title,
+          summary: canvas.summary,
+          html: sourceHtml,
+          css: sourceCss,
+          js: sourceJs,
+          targetAppearance,
+        },
+        userApiKey,
+      );
+
+      setAiCreations((prev) => ({
+        ...prev,
+        freeCanvases: prev.freeCanvases.map((c) =>
+          c.id === canvas.id
+            ? applyCanvasAppearanceVariant(
+                c,
+                targetAppearance,
+                generatedVariant,
+                sourceOriginAppearance,
+              )
+            : c,
+        ),
+        updatedAt: Date.now(),
+      }));
+
+      setCanvasVariantState((prev) =>
+        prev && prev.canvasId === canvas.id && prev.targetAppearance === targetAppearance
+          ? null
+          : prev,
+      );
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : 'Die andere Modus-Ansicht konnte nicht per KI erstellt werden.';
+      const needsApiKey = err instanceof AiRequestError ? err.needsApiKey : false;
+      setCanvasVariantState({
+        canvasId: canvas.id,
+        targetAppearance,
+        status: 'error',
+        error: message,
+        needsApiKey,
+      });
+    } finally {
+      generatingVariantKeysRef.current.delete(requestKey);
+    }
+  };
+
   const handleSetPreviewAppearance = (nextAppearance: AppearanceMode) => {
     setPreviewAppearance(nextAppearance);
     setActiveIds((prev) => applyAppearanceSwitch(prev, nextAppearance));
+    if (effectiveUseFreeCanvas && activeFreeCanvasObj) {
+      void ensureCanvasAppearanceVariant(activeFreeCanvasObj, nextAppearance);
+    }
   };
 
   const toggleBlock = (id: string) => {
@@ -486,51 +614,82 @@ export default function App() {
     setColorFocus(DEFAULT_COLOR_FOCUS);
   };
 
-  const handleSaveFavorite = (name: string) => {
-    const mixId = `mix-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  const handleSetAutoSaveInChat = (enabled: boolean) => {
+    setAutoSaveInChat(enabled);
+    saveChatAutoSaveSetting(enabled);
+  };
+
+  const saveSnapshotAsFavorite = (params: {
+    name: string;
+    activeIds: string[];
+    colorFocus: ColorFocusState;
+    templateId: DemoTemplateId;
+    appearance: AppearanceMode;
+    aiCreationsState: AiCreationsState;
+    useCustomLayoutFlag: boolean;
+    useFreeCanvasFlag: boolean;
+    updateExistingChatFavorite?: boolean;
+  }): string => {
+    const cleanName = params.name.trim() || 'Mein StilMixer-Design';
     const hasChat = assistantMessages.length > 0;
     const chatSessionId = hasChat
       ? activeChatId ?? `chat-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
       : undefined;
 
+    const currentChatSession = chatSessionId
+      ? chatSessions.find((s) => s.id === chatSessionId)
+      : undefined;
+    const existingMix =
+      params.updateExistingChatFavorite && currentChatSession?.favoriteMixId
+        ? favorites.find((f) => f.id === currentChatSession.favoriteMixId)
+        : undefined;
+
+    const mixId =
+      existingMix?.id ?? `mix-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const resolvedName = existingMix?.name || cleanName;
+
     const hasAiContent = Boolean(
-      effectiveAiCreations.topic ||
-        effectiveAiCreations.freeCanvases.length > 0 ||
-        effectiveAiCreations.customLayouts.length > 0 ||
-        effectiveAiCreations.customBlocks.length > 0 ||
-        effectiveAiCreations.webImages.length > 0 ||
-        effectiveAiCreations.customTheme,
+      params.aiCreationsState.topic ||
+        params.aiCreationsState.freeCanvases.length > 0 ||
+        params.aiCreationsState.customLayouts.length > 0 ||
+        params.aiCreationsState.customBlocks.length > 0 ||
+        params.aiCreationsState.webImages.length > 0 ||
+        params.aiCreationsState.customTheme,
     );
 
     const nextMix: SavedMix = {
       id: mixId,
-      name,
-      activeIds: [...activeIds],
-      colorFocus: { ...colorFocus },
-      templateId,
-      appearance: previewAppearance,
-      createdAt: Date.now(),
-      chatMessages: hasChat ? [...assistantMessages] : undefined,
-      chatSessionId,
-      topic: aiCreations.topic,
+      name: resolvedName,
+      activeIds: [...params.activeIds],
+      colorFocus: { ...params.colorFocus },
+      templateId: params.templateId,
+      appearance: params.appearance,
+      createdAt: existingMix?.createdAt ?? Date.now(),
+      chatMessages: hasChat ? [...assistantMessages] : existingMix?.chatMessages,
+      chatSessionId: chatSessionId ?? existingMix?.chatSessionId,
+      topic: params.aiCreationsState.topic,
       aiCreations: hasAiContent
         ? {
-            ...effectiveAiCreations,
-            customLayouts: [...effectiveAiCreations.customLayouts],
-            freeCanvases: [...effectiveAiCreations.freeCanvases],
-            customBlocks: [...effectiveAiCreations.customBlocks],
-            webImages: [...effectiveAiCreations.webImages],
+            ...params.aiCreationsState,
+            customLayouts: [...params.aiCreationsState.customLayouts],
+            freeCanvases: [...params.aiCreationsState.freeCanvases],
+            customBlocks: [...params.aiCreationsState.customBlocks],
+            webImages: [...params.aiCreationsState.webImages],
           }
         : undefined,
-      useCustomLayout: hasAiContent ? effectiveUseCustomLayout : undefined,
-      useFreeCanvas: hasAiContent ? effectiveUseFreeCanvas : undefined,
+      useCustomLayout: hasAiContent ? params.useCustomLayoutFlag : undefined,
+      useFreeCanvas: hasAiContent ? params.useFreeCanvasFlag : undefined,
     };
 
-    setFavorites((prev) => [nextMix, ...prev]);
+    setFavorites((prev) =>
+      existingMix
+        ? prev.map((f) => (f.id === mixId ? nextMix : f))
+        : [nextMix, ...prev],
+    );
 
     if (hasChat && chatSessionId) {
       const lastMsg = assistantMessages[assistantMessages.length - 1];
-      skipChatSyncRef.current = `${chatSessionId}:${assistantMessages.length}:${lastMsg?.id ?? ''}:${aiCreations.topic ?? ''}`;
+      skipChatSyncRef.current = `${chatSessionId}:${assistantMessages.length}:${lastMsg?.id ?? ''}:${params.aiCreationsState.topic ?? ''}`;
       if (!activeChatId) {
         setActiveChatId(chatSessionId);
       }
@@ -539,17 +698,62 @@ export default function App() {
         const existing = prev.find((s) => s.id === chatSessionId);
         const upserted = upsertChatSession(prev, {
           id: chatSessionId,
-          title: name.trim() || deriveChatTitle(assistantMessages, aiCreations.topic),
-          topic: aiCreations.topic,
+          title: resolvedName || deriveChatTitle(assistantMessages, params.aiCreationsState.topic),
+          topic: params.aiCreationsState.topic,
           messages: [...assistantMessages],
           isFavorite: true,
           favoriteMixId: mixId,
           createdAt: existing?.createdAt ?? now,
-          updatedAt: existing?.updatedAt ?? now,
+          updatedAt: now,
         });
         return markChatSessionFavorite(upserted, chatSessionId, mixId);
       });
     }
+
+    return resolvedName;
+  };
+
+  const handleSaveFavorite = (name: string) => {
+    saveSnapshotAsFavorite({
+      name,
+      activeIds,
+      colorFocus,
+      templateId,
+      appearance: previewAppearance,
+      aiCreationsState: effectiveAiCreations,
+      useCustomLayoutFlag: effectiveUseCustomLayout,
+      useFreeCanvasFlag: effectiveUseFreeCanvas,
+    });
+  };
+
+  const findFavoriteMatch = (favoriteId?: string, favoriteName?: string): SavedMix | undefined => {
+    if (favoriteId) {
+      const byId = favorites.find((f) => f.id === favoriteId);
+      if (byId) return byId;
+    }
+    const q = favoriteName?.trim().toLowerCase();
+    if (!q) return undefined;
+    return (
+      favorites.find((f) => f.name.trim().toLowerCase() === q) ??
+      favorites.find((f) => f.name.trim().toLowerCase().includes(q))
+    );
+  };
+
+  const handleRenameFavorite = (
+    target: { favoriteId?: string; oldName?: string },
+    newName: string,
+  ): SavedMix | null => {
+    const cleanNewName = newName.trim();
+    if (!cleanNewName) return null;
+    const match = findFavoriteMatch(target.favoriteId, target.oldName);
+    if (!match) return null;
+
+    const updated: SavedMix = { ...match, name: cleanNewName };
+    setFavorites((prev) => prev.map((f) => (f.id === match.id ? updated : f)));
+    setChatSessions((prev) =>
+      prev.map((s) => (s.favoriteMixId === match.id ? { ...s, title: cleanNewName } : s)),
+    );
+    return updated;
   };
 
   const handleLoadFavorite = (mix: SavedMix) => {
@@ -758,22 +962,48 @@ export default function App() {
     setSettingsOpen(true);
   };
 
-  const handleApplyAiSuggestion = (suggestion: AiMixSuggestion) => {
+  const handleApplyAiSuggestion = (
+    suggestion: AiMixSuggestion,
+    opts?: { suppressAutoSave?: boolean },
+  ): string | undefined => {
+    const nextAppearance =
+      suggestion.appearance === 'light' || suggestion.appearance === 'dark'
+        ? suggestion.appearance
+        : previewAppearance;
+
+    let nextActiveIds = activeIds;
     if (suggestion.selectedIds.length > 0) {
-      const nextAppearance = suggestion.appearance ?? previewAppearance;
       const cleanedIds = applyAppearanceSwitch(suggestion.selectedIds, nextAppearance);
-      setActiveIds(cleanedIds.length > 0 ? cleanedIds : suggestion.selectedIds);
+      nextActiveIds = cleanedIds.length > 0 ? cleanedIds : suggestion.selectedIds;
+      setActiveIds(nextActiveIds);
+    } else if (suggestion.appearance === 'light' || suggestion.appearance === 'dark') {
+      nextActiveIds = applyAppearanceSwitch(activeIds, suggestion.appearance);
+      setActiveIds(nextActiveIds);
     }
+
+    const nextTemplateId = suggestion.templateId ?? templateId;
     if (suggestion.templateId) {
       setTemplateId(suggestion.templateId);
     }
     if (suggestion.appearance === 'light' || suggestion.appearance === 'dark') {
-      // Nur Demo-Webseite umschalten – App-Oberfläche bleibt unberührt
+      // Demo-Webseite umschalten und bei freier KI-Leinwand ggf. fehlende Hell-/Dunkel-Variante nachrüsten
       setPreviewAppearance(suggestion.appearance);
+      if (!suggestion.freeCanvas && effectiveUseFreeCanvas && activeFreeCanvasObj) {
+        void ensureCanvasAppearanceVariant(activeFreeCanvasObj, suggestion.appearance);
+      }
     }
+    if (suggestion.shellAppearance === 'light' || suggestion.shellAppearance === 'dark') {
+      setShellAppearance(suggestion.shellAppearance);
+    }
+    const nextColorFocus = suggestion.colorFocus ?? colorFocus;
     if (suggestion.colorFocus) {
       setColorFocus(suggestion.colorFocus);
     }
+
+    let nextAiCreations = aiCreations;
+    let nextUseFreeCanvas = useFreeCanvas;
+    let nextUseCustomLayout = useCustomLayout;
+
     if (
       suggestion.topic ||
       suggestion.freeCanvas ||
@@ -782,69 +1012,330 @@ export default function App() {
       (suggestion.customBlocks && suggestion.customBlocks.length > 0) ||
       (suggestion.webImages && suggestion.webImages.length > 0)
     ) {
-      setAiCreations((prev) => {
-        const nextLayouts = suggestion.customLayout
+      const prev = aiCreations;
+      const nextLayouts = suggestion.customLayout
+        ? [
+            suggestion.customLayout,
+            ...prev.customLayouts.filter((l) => l.id !== suggestion.customLayout!.id),
+          ].slice(0, 6)
+        : prev.customLayouts;
+
+      const appliedAppearance: AppearanceMode =
+        suggestion.appearance === 'light' || suggestion.appearance === 'dark'
+          ? suggestion.appearance
+          : previewAppearance;
+      const incomingFreeCanvas: AiFreeCanvas | undefined = suggestion.freeCanvas
+        ? {
+            ...suggestion.freeCanvas,
+            sourceAppearance: suggestion.freeCanvas.sourceAppearance ?? appliedAppearance,
+          }
+        : undefined;
+
+      const nextCanvases = incomingFreeCanvas
+        ? [
+            incomingFreeCanvas,
+            ...prev.freeCanvases.filter((c) => c.id !== incomingFreeCanvas.id),
+          ].slice(0, 6)
+        : prev.freeCanvases;
+
+      const nextBlocks =
+        suggestion.customBlocks && suggestion.customBlocks.length > 0
           ? [
-              suggestion.customLayout,
-              ...prev.customLayouts.filter((l) => l.id !== suggestion.customLayout!.id),
-            ].slice(0, 6)
-          : prev.customLayouts;
+              ...suggestion.customBlocks,
+              ...prev.customBlocks.filter(
+                (existing) => !suggestion.customBlocks!.some((n) => n.id === existing.id),
+              ),
+            ].slice(0, 12)
+          : prev.customBlocks;
 
-        const nextCanvases = suggestion.freeCanvas
+      const nextImages =
+        suggestion.webImages && suggestion.webImages.length > 0
           ? [
-              suggestion.freeCanvas,
-              ...prev.freeCanvases.filter((c) => c.id !== suggestion.freeCanvas!.id),
-            ].slice(0, 6)
-          : prev.freeCanvases;
+              ...suggestion.webImages,
+              ...prev.webImages.filter(
+                (existing) => !suggestion.webImages!.some((n) => n.id === existing.id),
+              ),
+            ].slice(0, 10)
+          : prev.webImages;
 
-        const nextBlocks =
-          suggestion.customBlocks && suggestion.customBlocks.length > 0
-            ? [
-                ...suggestion.customBlocks,
-                ...prev.customBlocks.filter(
-                  (existing) => !suggestion.customBlocks!.some((n) => n.id === existing.id),
-                ),
-              ].slice(0, 12)
-            : prev.customBlocks;
+      const nextTopic =
+        suggestion.topic?.trim() ||
+        suggestion.customTheme?.name ||
+        suggestion.freeCanvas?.title ||
+        suggestion.customLayout?.tabLabel ||
+        prev.topic;
 
-        const nextImages =
-          suggestion.webImages && suggestion.webImages.length > 0
-            ? [
-                ...suggestion.webImages,
-                ...prev.webImages.filter(
-                  (existing) => !suggestion.webImages!.some((n) => n.id === existing.id),
-                ),
-              ].slice(0, 10)
-            : prev.webImages;
+      nextAiCreations = {
+        topic: nextTopic,
+        themeEnabled: suggestion.customTheme ? true : prev.themeEnabled,
+        customTheme: suggestion.customTheme ?? prev.customTheme,
+        customLayouts: nextLayouts,
+        activeLayoutId: suggestion.customLayout ? suggestion.customLayout.id : prev.activeLayoutId,
+        freeCanvases: nextCanvases,
+        activeCanvasId: suggestion.freeCanvas ? suggestion.freeCanvas.id : prev.activeCanvasId,
+        customBlocks: nextBlocks,
+        webImages: nextImages,
+        updatedAt: Date.now(),
+      };
+      setAiCreations(nextAiCreations);
 
-        const nextTopic =
-          suggestion.topic?.trim() ||
-          suggestion.customTheme?.name ||
-          suggestion.freeCanvas?.title ||
-          suggestion.customLayout?.tabLabel ||
-          prev.topic;
-
-        return {
-          topic: nextTopic,
-          themeEnabled: suggestion.customTheme ? true : prev.themeEnabled,
-          customTheme: suggestion.customTheme ?? prev.customTheme,
-          customLayouts: nextLayouts,
-          activeLayoutId: suggestion.customLayout ? suggestion.customLayout.id : prev.activeLayoutId,
-          freeCanvases: nextCanvases,
-          activeCanvasId: suggestion.freeCanvas ? suggestion.freeCanvas.id : prev.activeCanvasId,
-          customBlocks: nextBlocks,
-          webImages: nextImages,
-          updatedAt: Date.now(),
-        };
-      });
       if (suggestion.freeCanvas) {
+        nextUseFreeCanvas = true;
+        nextUseCustomLayout = false;
         setUseFreeCanvas(true);
         setUseCustomLayout(false);
+        setCanvasVariantState((prevState) =>
+          prevState && prevState.canvasId === suggestion.freeCanvas!.id ? null : prevState,
+        );
       } else if (suggestion.customLayout) {
+        nextUseCustomLayout = true;
+        nextUseFreeCanvas = false;
         setUseCustomLayout(true);
         setUseFreeCanvas(false);
       }
     }
+
+    const hasDesignChange = Boolean(
+      suggestion.selectedIds.length > 0 ||
+        suggestion.templateId ||
+        suggestion.colorFocus ||
+        suggestion.freeCanvas ||
+        suggestion.customTheme ||
+        suggestion.customLayout ||
+        (suggestion.customBlocks && suggestion.customBlocks.length > 0) ||
+        (suggestion.webImages && suggestion.webImages.length > 0),
+    );
+
+    if (autoSaveInChat && hasDesignChange && !opts?.suppressAutoSave) {
+      const autoName =
+        nextAiCreations.topic?.trim() ||
+        suggestion.freeCanvas?.title ||
+        suggestion.customTheme?.name ||
+        suggestion.customLayout?.tabLabel ||
+        `KI-Design ${new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}`;
+      return saveSnapshotAsFavorite({
+        name: autoName,
+        activeIds: nextActiveIds,
+        colorFocus: nextColorFocus,
+        templateId: nextTemplateId,
+        appearance: nextAppearance,
+        aiCreationsState: nextAiCreations,
+        useCustomLayoutFlag: nextUseCustomLayout,
+        useFreeCanvasFlag: nextUseFreeCanvas,
+        updateExistingChatFavorite: true,
+      });
+    }
+
+    return undefined;
+  };
+
+  const handleUpdateMessageApproval = (
+    messageId: string,
+    status: 'approved' | 'rejected',
+  ) => {
+    setAssistantMessages((prev) =>
+      prev.map((m) =>
+        m.id === messageId && m.approvalRequest
+          ? { ...m, approvalRequest: { ...m.approvalRequest, status } }
+          : m,
+      ),
+    );
+  };
+
+  const handleExecuteAiActions = (
+    actions: AiAppAction[],
+    opts?: { bypassFavoritesAccess?: boolean },
+  ): { executedLabels: string[]; errors: string[] } => {
+    const executedLabels: string[] = [];
+    const errors: string[] = [];
+    const canReadFavorites = favoritesAccessGranted || opts?.bypassFavoritesAccess === true;
+
+    for (const action of actions) {
+      switch (action.type) {
+        case 'set_mode':
+          handleSelectMode(action.mode);
+          executedLabels.push(formatAiActionLabel(action));
+          break;
+        case 'set_device':
+          setDeviceMode(action.deviceMode);
+          executedLabels.push(formatAiActionLabel(action));
+          break;
+        case 'set_fullscreen':
+          setFullscreenFromAssistant(action.enabled);
+          executedLabels.push(formatAiActionLabel(action));
+          break;
+        case 'set_template':
+          setUseFreeCanvas(false);
+          setUseCustomLayout(false);
+          setTemplateId(action.templateId);
+          executedLabels.push(formatAiActionLabel(action));
+          break;
+        case 'select_free_canvas': {
+          const q = action.query?.trim().toLowerCase();
+          const match =
+            (action.canvasId
+              ? aiCreations.freeCanvases.find((c) => c.id === action.canvasId)
+              : undefined) ??
+            (q
+              ? aiCreations.freeCanvases.find(
+                  (c) =>
+                    c.tabLabel.toLowerCase().includes(q) || c.title.toLowerCase().includes(q),
+                )
+              : aiCreations.freeCanvases[0]);
+          if (match) {
+            setAiCreations((prev) => ({ ...prev, activeCanvasId: match.id }));
+            setUseFreeCanvas(true);
+            setUseCustomLayout(false);
+            executedLabels.push(`Leinwand: ${match.tabLabel}`);
+          } else {
+            errors.push('Es ist noch keine passende freie KI-Leinwand vorhanden.');
+          }
+          break;
+        }
+        case 'select_custom_layout': {
+          const q = action.query?.trim().toLowerCase();
+          const match =
+            (action.layoutId
+              ? aiCreations.customLayouts.find((l) => l.id === action.layoutId)
+              : undefined) ??
+            (q
+              ? aiCreations.customLayouts.find((l) => l.tabLabel.toLowerCase().includes(q))
+              : aiCreations.customLayouts[0]);
+          if (match) {
+            setAiCreations((prev) => ({ ...prev, activeLayoutId: match.id }));
+            setUseFreeCanvas(false);
+            setUseCustomLayout(true);
+            executedLabels.push(`KI-Aufbau: ${match.tabLabel}`);
+          } else {
+            errors.push('Es ist noch kein passender KI-Aufbau vorhanden.');
+          }
+          break;
+        }
+        case 'toggle_ai_theme':
+          setAiCreations((prev) => ({
+            ...prev,
+            themeEnabled: action.enabled,
+            updatedAt: Date.now(),
+          }));
+          executedLabels.push(formatAiActionLabel(action));
+          break;
+        case 'set_topic':
+          setAiCreations((prev) => ({
+            ...prev,
+            topic: action.topic,
+            updatedAt: Date.now(),
+          }));
+          executedLabels.push(formatAiActionLabel(action));
+          break;
+        case 'surprise_mix':
+          setUseFreeCanvas(false);
+          setUseCustomLayout(false);
+          handleSurprise();
+          executedLabels.push(formatAiActionLabel(action));
+          break;
+        case 'one_per_category':
+          handleOnePerCategory();
+          executedLabels.push(formatAiActionLabel(action));
+          break;
+        case 'reset_mix':
+          handleReset();
+          executedLabels.push(formatAiActionLabel(action));
+          break;
+        case 'save_favorite': {
+          const favName =
+            action.name?.trim() ||
+            effectiveAiCreations.topic?.trim() ||
+            activeFreeCanvasObj?.title ||
+            `KI-Design ${new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}`;
+          handleSaveFavorite(favName);
+          executedLabels.push(`Favorit gespeichert: ${favName}`);
+          break;
+        }
+        case 'load_favorite': {
+          if (!canReadFavorites) break;
+          const match = findFavoriteMatch(action.favoriteId, action.favoriteName);
+          if (match) {
+            handleLoadFavorite(match);
+            executedLabels.push(`Favorit geladen: ${match.name}`);
+          } else {
+            errors.push(
+              `Ich konnte keinen gespeicherten Favoriten namens „${action.favoriteName || action.favoriteId}“ finden.`,
+            );
+          }
+          break;
+        }
+        case 'rename_favorite': {
+          if (!canReadFavorites) break;
+          const renamed = handleRenameFavorite(
+            { favoriteId: action.favoriteId, oldName: action.oldName },
+            action.newName,
+          );
+          if (renamed) {
+            executedLabels.push(`Favorit umbenannt → ${renamed.name}`);
+          } else {
+            errors.push(
+              `Ich konnte keinen Favoriten namens „${action.oldName || action.favoriteId}“ zum Umbenennen finden.`,
+            );
+          }
+          break;
+        }
+        case 'delete_favorite': {
+          if (!canReadFavorites) break;
+          const match = findFavoriteMatch(action.favoriteId, action.favoriteName);
+          if (match) {
+            handleDeleteFavorite(match.id);
+            executedLabels.push(`Favorit gelöscht: ${match.name}`);
+          } else {
+            errors.push(
+              `Ich konnte keinen Favoriten namens „${action.favoriteName || action.favoriteId}“ zum Löschen finden.`,
+            );
+          }
+          break;
+        }
+        case 'set_freedom_settings':
+          setAiFreedomSettings((prev) => ({ ...prev, ...action.settings }));
+          executedLabels.push(formatAiActionLabel(action));
+          break;
+        case 'set_auto_save_chat':
+          handleSetAutoSaveInChat(action.enabled);
+          executedLabels.push(formatAiActionLabel(action));
+          break;
+        case 'clear_ai_creations':
+          handleClearAiCreations();
+          executedLabels.push(formatAiActionLabel(action));
+          break;
+        case 'open_dialog':
+          if (action.dialog === 'favorites') setFavoritesOpen(true);
+          if (action.dialog === 'export') setExportOpen(true);
+          if (action.dialog === 'backlog') setBacklogOpen(true);
+          if (action.dialog === 'settings') {
+            setSettingsFocusSection('ai-freedom');
+            setSettingsOpen(true);
+          }
+          if (action.dialog === 'promo') {
+            setPromoEnforceLock(false);
+            setPromoOpen(true);
+          }
+          executedLabels.push(formatAiActionLabel(action));
+          break;
+        case 'new_chat':
+          handleNewChat();
+          executedLabels.push(formatAiActionLabel(action));
+          break;
+        case 'favorite_current_chat': {
+          const isFav = Boolean(
+            activeChatId && chatSessions.some((s) => s.id === activeChatId && s.isFavorite),
+          );
+          if (action.enabled === undefined || action.enabled !== isFav) {
+            handleToggleCurrentChatFavorite();
+          }
+          executedLabels.push(formatAiActionLabel(action));
+          break;
+        }
+      }
+    }
+
+    return { executedLabels, errors };
   };
 
   const effectiveAiCreations: AiCreationsState = {
@@ -1508,7 +1999,13 @@ export default function App() {
               aiCreations={effectiveAiCreations}
               useCustomLayout={effectiveUseCustomLayout}
               useFreeCanvas={effectiveUseFreeCanvas}
+              canvasVariantState={canvasVariantState}
               onUpdateFreeCanvas={handleUpdateFreeCanvas}
+              onGenerateCanvasVariant={(canvas, target) =>
+                void ensureCanvasAppearanceVariant(canvas, target, true)
+              }
+              onDismissCanvasVariantError={() => setCanvasVariantState(null)}
+              onOpenApiKeySettings={handleOpenApiKeySettings}
             />
           </div>
         </section>
@@ -1685,7 +2182,13 @@ export default function App() {
             aiCreations={effectiveAiCreations}
             useCustomLayout={effectiveUseCustomLayout}
             useFreeCanvas={effectiveUseFreeCanvas}
+            canvasVariantState={canvasVariantState}
             onUpdateFreeCanvas={handleUpdateFreeCanvas}
+            onGenerateCanvasVariant={(canvas, target) =>
+              void ensureCanvasAppearanceVariant(canvas, target, true)
+            }
+            onDismissCanvasVariantError={() => setCanvasVariantState(null)}
+            onOpenApiKeySettings={handleOpenApiKeySettings}
             fullscreen
           />
 
@@ -1753,7 +2256,6 @@ export default function App() {
         onClose={() => setAssistantOpen(false)}
         activeIds={activeIds}
         colorFocus={colorFocus}
-        mode={mode}
         templateId={templateId}
         previewAppearance={previewAppearance}
         messages={assistantMessages}
@@ -1770,6 +2272,49 @@ export default function App() {
         onOpenFreedomSettings={handleOpenFreedomSettings}
         activeFreeCanvas={activeFreeCanvasObj}
         aiCreationsSummary={aiCreationsSummaryText}
+        websiteContext={
+          {
+            mode,
+            deviceMode,
+            previewFullscreen,
+            shellAppearance,
+            previewAppearance,
+            templateId,
+            useFreeCanvas: effectiveUseFreeCanvas,
+            useCustomLayout: effectiveUseCustomLayout,
+            themeEnabled: effectiveAiCreations.themeEnabled,
+            topic: effectiveAiCreations.topic,
+            autoSaveInChat,
+            freedomSettings: aiFreedomSettings,
+            favoritesCount: favorites.length,
+            favoritesAccessGranted,
+            favoritesSummary: favoritesAccessGranted
+              ? favorites.map((f) => ({
+                  id: f.id,
+                  name: f.name,
+                  templateId: f.templateId,
+                  appearance: f.appearance ?? 'dark',
+                  topic: f.topic ?? f.aiCreations?.topic,
+                }))
+              : undefined,
+            freeCanvases: effectiveAiCreations.freeCanvases.map((c) => ({
+              id: c.id,
+              tabLabel: c.tabLabel,
+              title: c.title,
+            })),
+            customLayouts: effectiveAiCreations.customLayouts.map((l) => ({
+              id: l.id,
+              tabLabel: l.tabLabel,
+            })),
+          } satisfies AiWebsiteContext
+        }
+        onExecuteActions={handleExecuteAiActions}
+        onGrantFreedomSettings={(patch) =>
+          setAiFreedomSettings((prev) => ({ ...prev, ...patch }))
+        }
+        onGrantFavoritesAccess={() => setFavoritesAccessGranted(true)}
+        onSetAutoSaveInChat={handleSetAutoSaveInChat}
+        onUpdateMessageApproval={handleUpdateMessageApproval}
         variant={previewFullscreen ? 'drawer' : 'modal'}
         chatSessions={chatSessions}
         activeChatId={activeChatId}

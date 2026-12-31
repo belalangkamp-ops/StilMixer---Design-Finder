@@ -1,9 +1,12 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  applyCanvasAppearanceVariant,
   buildSandboxedCanvasSrcDoc,
   buildStandaloneCanvasHtml,
   EMPTY_AI_CREATIONS,
+  hasCanvasAppearanceSupport,
+  hasDualCanvasAppearances,
   isSafeHttpsImageUrl,
   resolveEffectiveAiTheme,
   sanitizeAiCustomBlocks,
@@ -381,4 +384,77 @@ describe('automatic prompt explanations for AI creations', () => {
     assert.ok(theme?.summary.includes('pixel-grass'));
   });
 });
+
+describe('free canvas dual Light/Dark appearance support and variant persistence', () => {
+  it('recognizes dual-mode CSS rules and detects missing opposite mode on single-mode canvases', () => {
+    const dualCssCanvas = sanitizeAiFreeCanvas({
+      id: 'dual-css',
+      tabLabel: 'Dual',
+      title: 'Dual CSS Seite',
+      html: '<main><h1>Hallo</h1></main>',
+      css: 'html[data-appearance="light"] { --bg: #fff; } html[data-appearance="dark"] { --bg: #0f172a; } body { background: var(--bg); }',
+      sourceAppearance: 'dark',
+    });
+    assert.ok(dualCssCanvas);
+    assert.equal(hasCanvasAppearanceSupport(dualCssCanvas, 'light'), true);
+    assert.equal(hasCanvasAppearanceSupport(dualCssCanvas, 'dark'), true);
+    assert.equal(hasDualCanvasAppearances(dualCssCanvas), true);
+
+    const singleModeCanvas = sanitizeAiFreeCanvas({
+      id: 'single-light',
+      tabLabel: 'Nur Hell',
+      title: 'Reines Hell-Design',
+      html: '<main><h1>Hell</h1></main>',
+      css: 'body { background: #fdfbf7; color: #1f2937; }',
+      sourceAppearance: 'light',
+    });
+    assert.ok(singleModeCanvas);
+    assert.equal(hasCanvasAppearanceSupport(singleModeCanvas, 'light'), true);
+    assert.equal(hasCanvasAppearanceSupport(singleModeCanvas, 'dark'), false);
+    assert.equal(hasDualCanvasAppearances(singleModeCanvas), false);
+  });
+
+  it('stores both original and generated appearance variants and renders the matching variant per mode', () => {
+    const original = sanitizeAiFreeCanvas({
+      id: 'studio-site',
+      tabLabel: 'Studio',
+      title: 'Studio Seite',
+      html: '<main><h1>Studio</h1></main>',
+      css: 'body { background: #fef2e4; color: #1c1917; }',
+      sourceAppearance: 'light',
+    });
+    assert.ok(original);
+
+    const updated = applyCanvasAppearanceVariant(
+      original,
+      'dark',
+      {
+        css: 'body { background: #090d16; color: #e2e8f0; }',
+      },
+      'light',
+    );
+
+    assert.equal(hasCanvasAppearanceSupport(updated, 'light'), true);
+    assert.equal(hasCanvasAppearanceSupport(updated, 'dark'), true);
+    assert.equal(hasDualCanvasAppearances(updated), true);
+    assert.ok(updated.appearanceVariants?.light?.css.includes('#fef2e4'));
+    assert.ok(updated.appearanceVariants?.dark?.css.includes('#090d16'));
+
+    // Round-trip über sanitizeAiFreeCanvas (z. B. nach localStorage/Favoriten-Laden)
+    const rehydrated = sanitizeAiFreeCanvas(updated);
+    assert.ok(rehydrated);
+    assert.equal(hasDualCanvasAppearances(rehydrated), true);
+
+    const lightDoc = buildSandboxedCanvasSrcDoc(rehydrated, [], 'light');
+    const darkDoc = buildSandboxedCanvasSrcDoc(rehydrated, [], 'dark');
+    assert.ok(lightDoc.includes('#fef2e4'));
+    assert.ok(!lightDoc.includes('#090d16'));
+    assert.ok(darkDoc.includes('#090d16'));
+    assert.ok(!darkDoc.includes('#fef2e4'));
+
+    const standaloneDark = buildStandaloneCanvasHtml(rehydrated, [], 'dark');
+    assert.ok(standaloneDark.includes('#090d16'));
+  });
+});
+
 

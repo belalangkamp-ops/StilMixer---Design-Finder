@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import express from 'express';
+import { createServer as createHttpServer } from 'node:http';
 import path from 'node:path';
 import fs from 'node:fs';
 import { GoogleGenAI } from '@google/genai';
@@ -16,6 +17,18 @@ import {
   normalizeAudioMimeType,
   VOICE_CLEANUP_SYSTEM_INSTRUCTION,
 } from './src/utils/voiceInput';
+import {
+  AI_WEBSITE_CONTROL_RULES,
+  AI_WEBSITE_CONTROL_SCHEMA_PROPERTIES,
+  buildCanvasVariantPromptParts,
+  CANVAS_VARIANT_RESPONSE_SCHEMA,
+  formatWebsiteContextLines,
+} from './src/utils/aiRecommend';
+import {
+  sanitizeAiAppActions,
+  sanitizeAiApprovalRequest,
+  sanitizeWebsiteContextForRequest,
+} from './src/utils/aiControl';
 
 const PORT = Number(process.env.PORT || 3000);
 const isProduction = process.env.NODE_ENV === 'production';
@@ -73,7 +86,12 @@ function buildResponseSchema(freedom: {
     },
     appearance: {
       type: 'string',
-      description: 'light | dark (nur Demo-Webseite)',
+      description: 'light | dark (Hell-/Dunkel-Modus der Demo-Webseite)',
+    },
+    shellAppearance: {
+      type: 'string',
+      description:
+        'light | dark (optional: nur setzen, wenn ausdrücklich auch der Hell-/Dunkel-Modus der StyleMixer-App-Oberfläche/Seitenleiste geändert werden soll)',
     },
     colorFocus: {
       type: 'object',
@@ -100,6 +118,7 @@ function buildResponseSchema(freedom: {
       },
       description: 'Nur echte Lücken im Katalog, sonst [].',
     },
+    ...AI_WEBSITE_CONTROL_SCHEMA_PROPERTIES,
   };
 
   if (freedom.allowFullCanvas) {
@@ -122,7 +141,7 @@ function buildResponseSchema(freedom: {
         },
         css: {
           type: 'string',
-          description: 'Vollständiges, modernes, responsives CSS inkl. @keyframes, Variablen, Media Queries und optional html[data-appearance="light"] / [data-appearance="dark"] Anpassungen.',
+          description: 'Vollständiges, modernes, responsives CSS inkl. @keyframes, Variablen, Media Queries und PFLICHT-Regeln für BOTH html[data-appearance="light"] UND html[data-appearance="dark"] (Farben, Flächen, Rahmen, Kontrast).',
         },
         js: {
           type: 'string',
@@ -712,6 +731,7 @@ async function startServer() {
             js: typeof rawCanvasCtx.js === 'string' ? rawCanvasCtx.js.slice(0, 4000) : '',
           }
         : null;
+      const websiteContext = sanitizeWebsiteContextForRequest(body.websiteContext as never);
 
       const imageCheck = sanitizePreviewImage(body.previewImage);
       if (!imageCheck.ok) {
@@ -744,18 +764,19 @@ async function startServer() {
       const rules = [
         'Du bist der kreative Design-Assistent von StyleMixer (StilMixer).',
         'Regeln:',
-        '1. Prüfe den gesamten Katalog und baue einen ausgewogenen, aufgeräumten Mix (ideal 5–9 Bausteine, maximal 12) für den Nutzerwunsch. Weniger ist mehr!',
+        `1. Du arbeitest IMMER im vollständigen erweiterten Modus und hast stets Zugriff auf alle ${catalog.length} Bausteine (Basis + Erweiterung) – unabhängig davon, welcher UI-Modus beim Nutzer aktiv ist. Prüfe den gesamten Katalog und baue einen ausgewogenen, aufgeräumten Mix (ideal 5–9 Bausteine, maximal 12) für den Nutzerwunsch. Weniger ist mehr!`,
         '2. Vermeide Überladung: Maximal 1 dominantes Muster/Hintergrundmotiv, maximal 1 Sticker-Set, höchstens 1–2 Licht-/Glow-/Effekt-Bausteine. Achte auf ruhige Flächen, gute Lesbarkeit und starken Kontrast.',
         '3. `selectedIds` darf NUR exakte IDs aus dem Katalog enthalten. Niemals IDs erfinden.',
         '4. Echte Lücken (fehlende Sticker, Effekte, Hintergründe, Stile, Schriften) separat in `missingBlocks` eintragen (name, category=categoryId, subgroup=subgroupId, description, reason). Sonst `[]`.',
-        '5. `appearance` (light|dark, nur Demo-Webseite) konsistent zu Polaritäts-Bausteinen. Passende `templateId` und optional `colorFocus`.',
-        '6. Antworte kurz, freundlich und auf Deutsch.',
-        '7. THEMA & ERKLÄRUNGEN FÜR DEN KI-PROMPT: Gib IMMER ein kurzes, treffendes `topic` an (z. B. "Minecraft-Server", "Retro-OS-Desktop", "Café-Portfolio"). Schreibe bei jedem erzeugten `customTheme` (`summary`), `customLayout` (`summary`), `freeCanvas` (`summary`) und `customBlocks[]` (`description`) eine klare, selbsterklärende deutsche Beschreibung (Wirkung, Struktur, wichtige Details), damit sie nahtlos in den kopierbaren KI-Prompt einfließt.',
+        '5. HELL-/DUNKEL-EINSTELLUNGEN (`appearance` & optional `shellAppearance`): Setze `appearance` ("light"|"dark") passend für die Demo-Webseite (konsistent zu `col-light` vs. `col-dark`/`col-oled`). Setze `shellAppearance` ("light"|"dark") NUR dann zusätzlich, wenn der Nutzer ausdrücklich die StyleMixer-App-Oberfläche, das Cockpit, die Seitenleiste oder "alles" hell/dunkel schalten möchte.',
+        '6. REINER MODUS-WECHSEL OHNE NEUDESIGN (EXTREM WICHTIG): Wenn bereits ein Design existiert und der Nutzer NUR zwischen Hellmodus und Dunkelmodus wechseln möchte (z. B. "doch lieber im hellen Modus", "schalte auf Dark Mode", "wechsel auf hell", "mach es dunkel"), VERÄNDERE DAS BESTEHENDE DESIGN NICHT! Lasse `freeCanvas`, `customTheme`, `customLayout`, `customBlocks`, `imageRequests`, `templateId` und `colorFocus` komplett weg und gib `selectedIds: []` zurück – setze ausschließlich `appearance` (und ggf. `shellAppearance`), `reply` und `missingBlocks: []`! StyleMixer behält das aktuelle Design exakt bei und schaltet nur den Modus um.',
+        '7. Antworte kurz, freundlich und auf Deutsch.',
+        '8. THEMA & ERKLÄRUNGEN FÜR DEN KI-PROMPT: Gib IMMER ein kurzes, treffendes `topic` an (z. B. "Minecraft-Server", "Retro-OS-Desktop", "Café-Portfolio"). Schreibe bei jedem erzeugten `customTheme` (`summary`), `customLayout` (`summary`), `freeCanvas` (`summary`) und `customBlocks[]` (`description`) eine klare, selbsterklärende deutsche Beschreibung (Wirkung, Struktur, wichtige Details), damit sie nahtlos in den kopierbaren KI-Prompt einfließt.',
       ];
 
       if (freedom.allowFullCanvas) {
         rules.push(
-          '7. KOMPLETTE FREIHEIT (FREE CANVAS) AKTIV: Du hast völlig freie Hand, über `freeCanvas` eine komplette, außergewöhnliche, eigenständige Webseite mit beliebigem HTML, CSS, @keyframes-Animationen, inline SVGs, Google Fonts und echtem interaktiven Vanilla-JS zu bauen (läuft sicher isoliert in einer Sandbox-Vorschau). Nutze `freeCanvas` für alle Wünsche, die über Standard-Bausteine hinausgehen (z. B. Minecraft-Welt mit Crafting/Inventar, Retro-Windows-95-Desktop, Raumschiff-HUD, interaktiver Shop/Warenkorb, animierte Natur-/Unterwasser-Szene, Mini-Game, kreatives Magazin, Dashboard). WICHTIG: Achte auf hochwertige Ästhetik, starken Kontrast, responsive Layouts, saubere Abstände und funktionierende Interaktionen (kein fetch/externes Netzwerk im JS; `html[data-appearance="light"]` / `dark` gern unterstützen). Wenn du Web-Bilder in `imageRequests` anforderst, binde sie direkt per `{{IMG:deine-id}}` in `html` oder `css` ein! Bei Überarbeitungen einer bestehenden `freeCanvas` übernimm ihren Aufbau und verbessere ihn gezielt.',
+          '9. KOMPLETTE FREIHEIT (FREE CANVAS) AKTIV: Du hast völlig freie Hand, über `freeCanvas` eine komplette, außergewöhnliche, eigenständige Webseite mit beliebigem HTML, CSS, @keyframes-Animationen, inline SVGs, Google Fonts und echtem interaktiven Vanilla-JS zu bauen (läuft sicher isoliert in einer Sandbox-Vorschau). Nutze `freeCanvas` für alle Wünsche, die über Standard-Bausteine hinausgehen (z. B. Minecraft-Welt mit Crafting/Inventar, Retro-Windows-95-Desktop, Raumschiff-HUD, interaktiver Shop/Warenkorb, animierte Natur-/Unterwasser-Szene, Mini-Game, kreatives Magazin, Dashboard). WICHTIG: Achte auf hochwertige Ästhetik, starken Kontrast, responsive Layouts, saubere Abstände und funktionierende Interaktionen (kein fetch/externes Netzwerk im JS). PFLICHT für Hell & Dunkel: Definiere im `css` IMMER vollständige Farbregeln für BEIDE Modi (`html[data-appearance="light"]` UND `html[data-appearance="dark"]` über CSS-Variablen für Hintergrund, Karten, Ränder, Text, gedimmten Text, Akzent und Schatten), sodass das Umschalten zwischen Hell und Dunkel sofort perfekt aussieht! Wenn du Web-Bilder in `imageRequests` anforderst, binde sie direkt per `{{IMG:deine-id}}` in `html` oder `css` ein! Bei Überarbeitungen einer bestehenden `freeCanvas` übernimm ihren Aufbau und verbessere ihn gezielt — bei einem reinen Hell/Dunkel-Wechsel gib KEIN neues `freeCanvas` zurück, sondern setze nur `appearance`!',
         );
       }
       if (freedom.allowCustomLook) {
@@ -784,11 +805,16 @@ async function startServer() {
         );
       }
 
+      for (const controlRule of AI_WEBSITE_CONTROL_RULES) {
+        rules.push(controlRule);
+      }
+
       const systemInstruction = rules.join('\n');
 
       const headerLines = [
         isRefinementPass ? `Verbesserungs-Auftrag: "${prompt}"` : `Wunsch: "${prompt}"`,
         `Aktuell: tpl=${currentTemplateId}, mode=${currentAppearance}, ids=[${activeIds.join(',')}]`,
+        ...formatWebsiteContextLines(websiteContext),
       ];
       if (aiSummary) {
         headerLines.push(`Bereits aktive KI-Kreationen: ${aiSummary}`);
@@ -903,12 +929,20 @@ async function startServer() {
         customLayout?.tabLabel ||
         undefined;
 
+      const parsedShellAppearance =
+        parsed.shellAppearance === 'light' || parsed.shellAppearance === 'dark'
+          ? parsed.shellAppearance
+          : undefined;
+      const sanitizedActions = sanitizeAiAppActions(parsed.actions);
+      const sanitizedApproval = sanitizeAiApprovalRequest(parsed.approvalRequest);
+
       return res.json({
         reply: parsed.reply,
         topic: resolvedTopic,
         selectedIds: validSelectedIds,
         templateId: parsed.templateId,
         appearance: parsed.appearance,
+        shellAppearance: parsedShellAppearance,
         colorFocus: parsed.colorFocus,
         missingBlocks: Array.isArray(parsed.missingBlocks) ? parsed.missingBlocks : [],
         freeCanvas,
@@ -919,6 +953,8 @@ async function startServer() {
         webImages,
         useCustomLayout: Boolean(customLayout),
         useFreeCanvas: Boolean(freeCanvas),
+        ...(sanitizedActions.length > 0 ? { actions: sanitizedActions } : {}),
+        ...(sanitizedApproval ? { approvalRequest: sanitizedApproval } : {}),
       });
     } catch (err: unknown) {
       console.error('[/api/ai/recommend] error:', err);
@@ -941,12 +977,172 @@ async function startServer() {
     }
   });
 
+  app.post('/api/ai/canvas-variant', async (req, res) => {
+    try {
+      const apiKey = process.env.GEMINI_API_KEY?.trim();
+      if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+        return res.status(503).json({
+          code: 'MISSING_KEY',
+          error: 'Es ist aktuell kein Gemini API-Key hinterlegt. Bitte trage deinen eigenen API-Key in den Einstellungen ein.',
+        });
+      }
+
+      const body = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
+      const title = typeof body.title === 'string' ? body.title.trim().slice(0, 80) : 'KI-Kreation';
+      const summary = typeof body.summary === 'string' ? body.summary.trim().slice(0, 320) : '';
+      const html = typeof body.html === 'string' ? body.html.trim().slice(0, 65_000) : '';
+      const css = typeof body.css === 'string' ? body.css.trim().slice(0, 45_000) : '';
+      const js = typeof body.js === 'string' ? body.js.trim().slice(0, 30_000) : '';
+      const targetAppearance = body.targetAppearance === 'light' ? 'light' : 'dark';
+
+      if (!html) {
+        return res.status(400).json({ error: 'Kein HTML-Entwurf für die Modus-Umwandlung übergeben.' });
+      }
+
+      const { systemInstruction, userMessage } = buildCanvasVariantPromptParts({
+        title,
+        summary,
+        html,
+        css,
+        js: js || undefined,
+        targetAppearance,
+      });
+
+      const interaction = await ai.interactions.create({
+        model: 'gemini-3.5-flash-lite',
+        input: userMessage,
+        system_instruction: systemInstruction,
+        store: false,
+        generation_config: { thinking_level: 'low' },
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: CANVAS_VARIANT_RESPONSE_SCHEMA,
+        },
+      });
+
+      const rawText = interaction.output_text?.trim();
+      if (!rawText) {
+        return res.status(502).json({ error: 'Die KI hat keine CSS-Variante geliefert.' });
+      }
+
+      let parsed: Record<string, unknown>;
+      try {
+        parsed = JSON.parse(rawText) as Record<string, unknown>;
+      } catch {
+        return res.status(502).json({ error: 'Die KI-Antwort konnte nicht als JSON gelesen werden.' });
+      }
+
+      const nextCss = typeof parsed.css === 'string' ? parsed.css.trim().slice(0, 45_000) : '';
+      const nextHtml = typeof parsed.html === 'string' ? parsed.html.trim().slice(0, 65_000) : '';
+      const nextJs = typeof parsed.js === 'string' ? parsed.js.trim().slice(0, 30_000) : '';
+      if (!nextCss) {
+        return res.status(502).json({ error: 'Die KI hat kein passendes CSS für diesen Modus geliefert.' });
+      }
+
+      return res.json({
+        css: nextCss,
+        html: nextHtml || undefined,
+        js: nextJs || undefined,
+      });
+    } catch (err: unknown) {
+      console.error('[/api/ai/canvas-variant] error:', err);
+      const message = err instanceof Error ? err.message : 'Unbekannter Serverfehler';
+      if (/PERMISSION_DENIED|API_KEY_INVALID|403|401/i.test(message)) {
+        return res.status(403).json({
+          code: 'INVALID_KEY',
+          error: 'Der Gemini API-Key wurde abgelehnt oder ist ungültig.',
+        });
+      }
+      if (/RESOURCE_EXHAUSTED|429/i.test(message)) {
+        return res.status(429).json({
+          code: 'QUOTA',
+          error: 'Das Gemini-Kontingent ist vorübergehend erreicht. Bitte versuche es gleich noch einmal.',
+        });
+      }
+      return res.status(500).json({
+        error: `Die Modus-Variante konnte nicht erstellt werden: ${message}`,
+      });
+    }
+  });
+
+  const httpServer = createHttpServer(app);
+
   if (!isProduction) {
+    const disableHmr = process.env.DISABLE_HMR === 'true';
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: disableHmr ? false : { server: httpServer },
+        ws: disableHmr ? false : { server: httpServer },
+      },
       appType: 'spa',
     });
+
+    if (disableHmr) {
+      app.get('/@vite/client', (_req, res) => {
+        res.type('application/javascript').send(`
+const sheetsMap = new Map();
+const linkSheetsMap = new Map();
+if (typeof document !== 'undefined') {
+  document.querySelectorAll('style[data-vite-dev-id]').forEach((el) => {
+    sheetsMap.set(el.getAttribute('data-vite-dev-id'), el);
+  });
+  document.querySelectorAll('link[rel="stylesheet"][data-vite-dev-id]').forEach((el) => {
+    linkSheetsMap.set(el.getAttribute('data-vite-dev-id'), el);
+  });
+}
+export function updateStyle(id, content) {
+  if (linkSheetsMap.has(id)) return;
+  let style = sheetsMap.get(id);
+  if (!style) {
+    style = document.createElement('style');
+    style.setAttribute('type', 'text/css');
+    style.setAttribute('data-vite-dev-id', id);
+    style.textContent = content;
+    document.head.appendChild(style);
+    sheetsMap.set(id, style);
+  } else if (style.textContent !== content) {
+    style.textContent = content;
+  }
+}
+export function removeStyle(id) {
+  if (linkSheetsMap.has(id)) {
+    document.querySelectorAll('link[rel="stylesheet"][data-vite-dev-id="' + CSS.escape(id) + '"]').forEach((el) => el.remove());
+    linkSheetsMap.delete(id);
+  }
+  const style = sheetsMap.get(id);
+  if (style && style.parentNode) {
+    style.parentNode.removeChild(style);
+    sheetsMap.delete(id);
+  }
+}
+export function createHotContext() {
+  return {
+    data: {},
+    accept() {},
+    acceptExports() {},
+    dispose() {},
+    prune() {},
+    decline() {},
+    invalidate() {},
+    on() {},
+    off() {},
+    send() {},
+  };
+}
+export function injectQuery(url, queryToInject) {
+  if (url[0] !== '.' && url[0] !== '/') return url;
+  const pathname = url.replace(/[?#].*$/, '');
+  const { search, hash } = new URL(url, 'http://vite.dev');
+  return pathname + '?' + queryToInject + (search ? '&' + search.slice(1) : '') + (hash || '');
+}
+export class ErrorOverlay {}
+`);
+      });
+    }
+
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(process.cwd(), 'dist');
@@ -961,7 +1157,7 @@ async function startServer() {
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
+  httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`StyleMixer server listening on http://localhost:${PORT}`);
   });
 }

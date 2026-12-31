@@ -18,7 +18,7 @@ import {
 } from '../utils/aiCreations';
 import { composeMixStyles } from '../utils/styleEngine';
 import { CustomAiLayoutRenderer } from './CustomAiLayoutRenderer';
-import { FreeAiCanvasRenderer } from './FreeAiCanvasRenderer';
+import { CanvasVariantUiState, FreeAiCanvasRenderer } from './FreeAiCanvasRenderer';
 import { InteractiveFxLayer } from './InteractiveFxLayer';
 import { StickerLayer } from './StickerLayer';
 import { ClubLayout } from './demoLayouts/ClubLayout';
@@ -38,7 +38,11 @@ interface DemoPreviewProps {
   aiCreations?: AiCreationsState;
   useCustomLayout?: boolean;
   useFreeCanvas?: boolean;
+  canvasVariantState?: CanvasVariantUiState | null;
   onUpdateFreeCanvas?: (canvasId: string, patch: Partial<AiFreeCanvas>) => void;
+  onGenerateCanvasVariant?: (canvas: AiFreeCanvas, targetAppearance: AppearanceMode) => void;
+  onDismissCanvasVariantError?: () => void;
+  onOpenApiKeySettings?: () => void;
 }
 
 /**
@@ -59,7 +63,11 @@ export const DemoPreview: React.FC<DemoPreviewProps> = ({
   aiCreations,
   useCustomLayout = false,
   useFreeCanvas = false,
+  canvasVariantState = null,
   onUpdateFreeCanvas,
+  onGenerateCanvasVariant,
+  onDismissCanvasVariantError,
+  onOpenApiKeySettings,
 }) => {
   const previewRef = useRef<HTMLDivElement | null>(null);
   const template = DEMO_TEMPLATES[templateId];
@@ -186,7 +194,11 @@ export const DemoPreview: React.FC<DemoPreviewProps> = ({
             appearance={appearance}
             fullscreen={fullscreen}
             compact={compact}
+            variantState={canvasVariantState}
             onUpdateCanvas={onUpdateFreeCanvas}
+            onGenerateAppearanceVariant={onGenerateCanvasVariant}
+            onDismissVariantError={onDismissCanvasVariantError}
+            onOpenApiKeySettings={onOpenApiKeySettings}
           />
         </div>
       </div>

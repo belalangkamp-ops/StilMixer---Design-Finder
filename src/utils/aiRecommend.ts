@@ -1,6 +1,7 @@
 import {
   AiFreedomSettings,
   AiMixSuggestion,
+  AiWebsiteContext,
   AppearanceMode,
   DemoTemplateId,
   PreviewSnapshotPayload,
@@ -16,6 +17,7 @@ import {
   sanitizeAiImageRequests,
   sanitizeAiWebImage,
 } from './aiCreations';
+import { sanitizeWebsiteContextForRequest } from './aiControl';
 import { sanitizeAiMixResponse } from './missingBlocks';
 
 export const DEFAULT_REFINE_PROMPT =
@@ -78,6 +80,142 @@ export interface AiRecommendRequestInput {
     js?: string;
   };
   aiCreationsSummary?: string;
+  websiteContext?: AiWebsiteContext;
+}
+
+export const AI_WEBSITE_CONTROL_SCHEMA_PROPERTIES: Record<string, unknown> = {
+  actions: {
+    type: 'array',
+    description:
+      'Optionale App-Steuerungsbefehle für die StyleMixer-Webseite (Modus, Gerät, Vollbild, Vorlagen, Zufalls-Mix, Thema, Favoriten speichern/laden/umbenennen/löschen, Auto-Speichern im Chat, KI-Einstellungen, Dialoge, Chats). Niemals für API-Keys verwenden.',
+    items: {
+      type: 'object',
+      properties: {
+        type: {
+          type: 'string',
+          description:
+            'set_mode | set_device | set_fullscreen | set_template | select_free_canvas | select_custom_layout | toggle_ai_theme | set_topic | surprise_mix | one_per_category | reset_mix | save_favorite | load_favorite | rename_favorite | delete_favorite | set_freedom_settings | set_auto_save_chat | clear_ai_creations | open_dialog | new_chat | favorite_current_chat',
+        },
+        mode: { type: 'string', description: 'simple | medium | advanced (für set_mode)' },
+        deviceMode: { type: 'string', description: 'desktop | tablet | mobile (für set_device)' },
+        enabled: {
+          type: 'boolean',
+          description: 'Für set_fullscreen, toggle_ai_theme, set_auto_save_chat, favorite_current_chat',
+        },
+        templateId: {
+          type: 'string',
+          description: 'profile | club | portfolio | shop (für set_template)',
+        },
+        canvasId: { type: 'string', description: 'Für select_free_canvas' },
+        layoutId: { type: 'string', description: 'Für select_custom_layout' },
+        query: { type: 'string', description: 'Name/Titel-Suche für select_free_canvas oder select_custom_layout' },
+        topic: { type: 'string', description: 'Für set_topic' },
+        name: { type: 'string', description: 'Name für save_favorite' },
+        favoriteId: { type: 'string', description: 'ID für load_favorite | rename_favorite | delete_favorite' },
+        favoriteName: { type: 'string', description: 'Name für load_favorite | delete_favorite' },
+        oldName: { type: 'string', description: 'Bisheriger Name für rename_favorite' },
+        newName: { type: 'string', description: 'Neuer Name für rename_favorite' },
+        settings: {
+          type: 'object',
+          description: 'Für set_freedom_settings',
+          properties: {
+            allowFullCanvas: { type: 'boolean' },
+            allowCustomLook: { type: 'boolean' },
+            allowWebImages: { type: 'boolean' },
+            allowCustomBlocks: { type: 'boolean' },
+            persistLocally: { type: 'boolean' },
+          },
+        },
+        dialog: {
+          type: 'string',
+          description: 'favorites | export | backlog | settings | promo (für open_dialog)',
+        },
+      },
+      required: ['type'],
+    },
+  },
+  approvalRequest: {
+    type: 'object',
+    description:
+      'PFLICHT vor essentiellen Einstellungs-Erhöhungen (enable_freedom), Datenschutz-Zugriff auf bestehende Favoriten (favorites_access) oder Lösch-/Zurücksetz-Aktionen (confirm_actions).',
+    properties: {
+      kind: {
+        type: 'string',
+        description: 'enable_freedom | favorites_access | confirm_actions',
+      },
+      title: { type: 'string', description: 'Kurzer deutscher Titel der Rückfrage' },
+      description: {
+        type: 'string',
+        description: 'Verständliche deutsche Erklärung, warum um Erlaubnis gefragt wird.',
+      },
+      proposedSettings: {
+        type: 'object',
+        description: 'Bei enable_freedom: die Einstellungen, die hochgesetzt werden sollen.',
+        properties: {
+          allowFullCanvas: { type: 'boolean' },
+          allowCustomLook: { type: 'boolean' },
+          allowWebImages: { type: 'boolean' },
+          allowCustomBlocks: { type: 'boolean' },
+          persistLocally: { type: 'boolean' },
+        },
+      },
+      resumePrompt: {
+        type: 'string',
+        description: 'Der ursprüngliche Wunsch, der nach Zustimmung automatisch ausgeführt werden soll.',
+      },
+    },
+    required: ['kind', 'title', 'description'],
+  },
+};
+
+export const AI_WEBSITE_CONTROL_RULES: string[] = [
+  'WEBSEITEN-STEUERUNG PER CHAT & SPRACHE (`actions`): Du kannst fast die gesamte StyleMixer-Webseite steuern (`set_mode`, `set_device`, `set_fullscreen`, `set_template`, `select_free_canvas`, `select_custom_layout`, `toggle_ai_theme`, `set_topic`, `surprise_mix`, `one_per_category`, `reset_mix`, `save_favorite`, `load_favorite`, `rename_favorite`, `delete_favorite`, `set_freedom_settings`, `set_auto_save_chat`, `clear_ai_creations`, `open_dialog`, `new_chat`, `favorite_current_chat`). Bei reinen Bedien-Befehlen (z. B. "mach Tablet-Ansicht", "Vollbild an", "speichere das als Favorit XY", "schalte Auto-Speichern im Chat ein") verändere das Design nicht unnötig (`selectedIds: []`, keine neue Leinwand) und setze nur `actions` + `reply`.',
+  'STRIKTER API-KEY-SCHUTZ: Du hast KEINEN Zugriff auf API-Keys und siehst sie nicht. Du darfst niemals einen API-Key anzeigen, abfragen, testen, setzen oder löschen.',
+  'DATENSCHUTZ BEI BESTEHENDEN FAVORITEN (PFLICHT): Solange `favoritesAccessGranted=false`, kennst du keine Namen/Inhalte bestehender Favoriten. Wenn der Nutzer zu einem bestehenden Favoriten wechseln, ihn laden, anzeigen, umbenennen oder löschen möchte, führe die Aktion NICHT sofort aus, sondern frage zuerst über `approvalRequest` (`kind: "favorites_access"`, kurzer Titel & Erklärung, `resumePrompt` = Nutzerwunsch) um Erlaubnis! Das reine Speichern eines NEUEN Favoriten (`save_favorite`) liest keine bestehenden Favoriten und darf direkt ausgeführt werden.',
+  'ESSENTIELLE EINSTELLUNGEN VORHER ANFRAGEN (PFLICHT): Wenn der Nutzer kreative Einstellungen hochsetzen möchte ODER ein Design-Wunsch eine aktuell ausgeschaltete Freiheitseinstellung benötigt (`allowFullCanvas`, `allowCustomLook`, `allowWebImages`, `allowCustomBlocks`, `persistLocally`), schalte sie NIEMALS ungefragt hoch! Liefere stattdessen `approvalRequest` (`kind: "enable_freedom"`, `proposedSettings` mit den benötigten `true`-Schaltern, `resumePrompt` = Nutzerwunsch) und frage freundlich in `reply`.',
+  'DESTRUKTIVE AKTIONEN VORHER BESTÄTIGEN: Vor `delete_favorite`, `reset_mix` oder `clear_ai_creations` immer `approvalRequest` (`kind: "confirm_actions"`) verwenden.',
+];
+
+export function formatWebsiteContextLines(rawContext?: AiWebsiteContext | null): string[] {
+  const ctx = sanitizeWebsiteContextForRequest(rawContext);
+  if (!ctx) return [];
+
+  const freedomText = [
+    `allowFullCanvas=${ctx.freedomSettings.allowFullCanvas}`,
+    `allowCustomLook=${ctx.freedomSettings.allowCustomLook}`,
+    `allowWebImages=${ctx.freedomSettings.allowWebImages}`,
+    `allowCustomBlocks=${ctx.freedomSettings.allowCustomBlocks}`,
+    `persistLocally=${ctx.freedomSettings.persistLocally}`,
+  ].join(', ');
+
+  const lines = [
+    `Cockpit-Status: uiMode=${ctx.mode}, device=${ctx.deviceMode}, fullscreen=${ctx.previewFullscreen}, appMode=${ctx.shellAppearance}, demoMode=${ctx.previewAppearance}, autoSaveInChat=${ctx.autoSaveInChat}, themeEnabled=${ctx.themeEnabled}, useFreeCanvas=${ctx.useFreeCanvas}, useCustomLayout=${ctx.useCustomLayout}`,
+    `Kreativ-Einstellungen: ${freedomText}`,
+    `Favoriten-Datenschutz: count=${ctx.favoritesCount}, favoritesAccessGranted=${ctx.favoritesAccessGranted}`,
+  ];
+
+  if (ctx.freeCanvases.length > 0) {
+    lines.push(
+      `Vorhandene freie KI-Leinwände: ${ctx.freeCanvases.map((c) => `${c.id}:"${c.tabLabel}"`).join(', ')}`,
+    );
+  }
+  if (ctx.customLayouts.length > 0) {
+    lines.push(
+      `Vorhandene KI-Aufbauten: ${ctx.customLayouts.map((l) => `${l.id}:"${l.tabLabel}"`).join(', ')}`,
+    );
+  }
+  if (ctx.favoritesAccessGranted) {
+    if (ctx.favoritesSummary && ctx.favoritesSummary.length > 0) {
+      lines.push(
+        `Freigegebene Favoriten: ${ctx.favoritesSummary
+          .map((f) => `${f.id}:"${f.name}"(${f.templateId}/${f.appearance}${f.topic ? `, Thema="${f.topic}"` : ''})`)
+          .join(' | ')}`,
+      );
+    } else {
+      lines.push('Freigegebene Favoriten: (noch keine gespeichert)');
+    }
+  }
+  return lines;
 }
 
 export function buildAiResponseSchema(
@@ -108,7 +246,11 @@ export function buildAiResponseSchema(
         summary: { type: 'string' },
         features: { type: 'array', items: { type: 'string' } },
         html: { type: 'string' },
-        css: { type: 'string' },
+        css: {
+          type: 'string',
+          description:
+            'Vollständiges CSS inkl. PFLICHT-Regeln für BOTH html[data-appearance="light"] UND html[data-appearance="dark"] (CSS-Variablen für Hintergrund, Karten, Rahmen, Text, Akzent).',
+        },
         js: { type: 'string' },
         googleFonts: { type: 'array', items: { type: 'string' } },
       },
@@ -323,7 +465,12 @@ export const AI_RESPONSE_SCHEMA = {
     },
     appearance: {
       type: 'string',
-      description: 'light | dark (nur Demo-Webseite)',
+      description: 'light | dark (Hell-/Dunkel-Modus der Demo-Webseite)',
+    },
+    shellAppearance: {
+      type: 'string',
+      description:
+        'light | dark (optional: nur setzen, wenn ausdrücklich auch der Hell-/Dunkel-Modus der StyleMixer-App-Oberfläche/Seitenleiste geändert werden soll)',
     },
     colorFocus: {
       type: 'object',
@@ -350,6 +497,7 @@ export const AI_RESPONSE_SCHEMA = {
       },
       description: 'Nur echte Lücken im Katalog, sonst [].',
     },
+    ...AI_WEBSITE_CONTROL_SCHEMA_PROPERTIES,
   },
   required: ['reply', 'selectedIds', 'missingBlocks'],
 };
@@ -440,14 +588,15 @@ export function buildAiPromptParts(input: AiRecommendRequestInput): {
   const rules = [
     'Du bist der freundliche Design-Assistent von StyleMixer (StilMixer).',
     'Regeln:',
-    '1. Prüfe den gesamten Katalog und baue einen ausgewogenen, aufgeräumten Mix (ideal 5–9 Bausteine, maximal 12) für den Nutzerwunsch. Weniger ist mehr!',
+    `1. Du arbeitest IMMER im vollständigen erweiterten Modus und hast stets Zugriff auf alle ${input.catalog.length} Bausteine (Basis + Erweiterung) – unabhängig davon, welcher UI-Modus beim Nutzer aktiv ist. Prüfe den gesamten Katalog und baue einen ausgewogenen, aufgeräumten Mix (ideal 5–9 Bausteine, maximal 12) für den Nutzerwunsch. Weniger ist mehr!`,
     '2. Vermeide Überladung: Maximal 1 dominantes Muster/Hintergrundmotiv, maximal 1 Sticker-Set, höchstens 1–2 Licht-/Glow-/Effekt-Bausteine. Achte auf ruhige Flächen, gute Lesbarkeit und starken Kontrast.',
     '3. `selectedIds` darf NUR exakte IDs aus dem Katalog enthalten. Niemals IDs erfinden.',
     '4. Echte Lücken (fehlende Sticker, Effekte, Hintergründe, Stile, Schriften) separat in `missingBlocks` eintragen (name, category=categoryId, subgroup=subgroupId, description, reason). Sonst `[]`.',
     '5. Falls `missingBlocks` nicht leer ist, erwähne sie kurz in `reply` (auf die Ideen-Liste gesetzt).',
-    '6. `appearance` (light|dark, nur Demo-Webseite) konsistent zu Polaritäts-Bausteinen (`col-light` vs. `col-dark`/`col-oled`). Passende `templateId` und optional `colorFocus`.',
-    '7. Antworte kurz, freundlich und auf Deutsch.',
-    '8. THEMA & ERKLÄRUNGEN FÜR DEN KI-PROMPT: Gib IMMER ein kurzes, treffendes `topic` an (z. B. "Minecraft-Server", "Retro-OS-Desktop", "Schul-Blog"). Wenn du eigene Looks (`customTheme.summary`), Seitenaufbauten (`customLayout.summary`), freie Seiten (`freeCanvas.summary`) oder Bausteine (`customBlocks[].description`) erzeugst, schreibe dort eine klare, selbsterklärende deutsche Beschreibung (Wirkung, Aufbau, Details), damit sie direkt in den kopierbaren KI-Prompt übernommen werden kann.',
+    '6. HELL-/DUNKEL-EINSTELLUNGEN (`appearance` & optional `shellAppearance`): Setze `appearance` ("light"|"dark") passend für die Demo-Webseite (konsistent zu `col-light` vs. `col-dark`/`col-oled`). Setze `shellAppearance` ("light"|"dark") NUR dann zusätzlich, wenn der Nutzer ausdrücklich die StyleMixer-App-Oberfläche, das Cockpit, die Seitenleiste oder "alles" hell/dunkel schalten möchte.',
+    '7. REINER MODUS-WECHSEL OHNE NEUDESIGN (EXTREM WICHTIG): Wenn bereits eine Webseite/Leinwand/Mix existiert und der Nutzer NUR in den hellen oder dunklen Modus umschalten möchte (z. B. "doch lieber im hellen Modus", "schalte auf Dark Mode", "wechsel zu hell", "mach es dunkel"), VERÄNDERE DAS BESTEHENDE DESIGN NICHT! Lasse `freeCanvas`, `customTheme`, `customLayout`, `customBlocks`, `imageRequests`, `templateId` und `colorFocus` komplett weg und gib `selectedIds: []` zurück – setze ausschließlich `appearance` (und ggf. `shellAppearance`), `reply` und `missingBlocks: []`! StyleMixer behält das aktuelle Design exakt bei und schaltet nur den Modus um.',
+    '8. Antworte kurz, freundlich und auf Deutsch.',
+    '9. THEMA & ERKLÄRUNGEN FÜR DEN KI-PROMPT: Gib IMMER ein kurzes, treffendes `topic` an (z. B. "Minecraft-Server", "Retro-OS-Desktop", "Schul-Blog"). Wenn du eigene Looks (`customTheme.summary`), Seitenaufbauten (`customLayout.summary`), freie Seiten (`freeCanvas.summary`) oder Bausteine (`customBlocks[].description`) erzeugst, schreibe dort eine klare, selbsterklärende deutsche Beschreibung (Wirkung, Aufbau, Details), damit sie direkt in den kopierbaren KI-Prompt übernommen werden kann.',
   ];
 
   const freedom = {
@@ -459,7 +608,7 @@ export function buildAiPromptParts(input: AiRecommendRequestInput): {
 
   if (freedom.allowFullCanvas) {
     rules.push(
-      '7. KOMPLETTE FREIHEIT (FREE CANVAS) AKTIV: Baue über `freeCanvas` (`id`, `tabLabel`, `title`, `summary`, `features`, `html`, `css`, optional `js`, `googleFonts`) eine komplett freie, hochwertige, responsive Webseite mit Animationen, inline SVGs und echter Interaktivität in der sicheren Sandbox (kein fetch/externes Netzwerk im JS; `html[data-appearance="light"]` / `dark` gern unterstützen). Nutze `{{IMG:id}}` Platzhalter für angeforderte Web-Bilder!',
+      '10. KOMPLETTE FREIHEIT (FREE CANVAS) AKTIV: Baue über `freeCanvas` (`id`, `tabLabel`, `title`, `summary`, `features`, `html`, `css`, optional `js`, `googleFonts`) eine komplett freie, hochwertige, responsive Webseite mit Animationen, inline SVGs und echter Interaktivität in der sicheren Sandbox (kein fetch/externes Netzwerk im JS). PFLICHT für Hell & Dunkel: Definiere im `css` IMMER vollständige Farbregeln für BEIDE Modi (`html[data-appearance="light"]` UND `html[data-appearance="dark"]` über CSS-Variablen für Hintergrund, Karten/Flächen, Ränder, Haupttext, gedimmten Text, Akzente und Schatten), sodass das Umschalten zwischen Hell und Dunkel sofort sauber funktioniert! Nutze `{{IMG:id}}` Platzhalter für angeforderte Web-Bilder! WICHTIG: Bei einem reinen Hell/Dunkel-Wechsel KEIN neues `freeCanvas` zurückgeben, sondern nur `appearance` setzen.',
     );
   }
   if (freedom.allowCustomLook) {
@@ -488,11 +637,17 @@ export function buildAiPromptParts(input: AiRecommendRequestInput): {
     );
   }
 
+  for (const controlRule of AI_WEBSITE_CONTROL_RULES) {
+    rules.push(controlRule);
+  }
+
   const systemInstruction = rules.join('\n');
 
+  const safeWebsiteContext = sanitizeWebsiteContextForRequest(input.websiteContext);
   const headerLines = [
     input.isRefinementPass ? `Verbesserungs-Auftrag: "${input.prompt}"` : `Wunsch: "${input.prompt}"`,
     `Aktuell: tpl=${input.currentTemplateId}, mode=${input.currentAppearance}, ids=[${input.activeIds.join(',')}]`,
+    ...formatWebsiteContextLines(safeWebsiteContext),
   ];
   if (input.aiCreationsSummary) {
     headerLines.push(`Bereits aktive KI-Kreationen: ${input.aiCreationsSummary}`);
@@ -740,9 +895,14 @@ export async function requestAiRecommendation(
   userApiKey: string,
   onProgress?: (update: AiProgressUpdate) => void,
 ): Promise<AiMixSuggestion> {
+  const sanitizedInput: AiRecommendRequestInput = {
+    ...input,
+    websiteContext: sanitizeWebsiteContextForRequest(input.websiteContext),
+  };
+
   const cleanedKey = userApiKey.trim();
   if (cleanedKey) {
-    return requestWithUserKey(cleanedKey, input, catalogLookup, onProgress);
+    return requestWithUserKey(cleanedKey, sanitizedInput, catalogLookup, onProgress);
   }
 
   onProgress?.({ percent: 14, label: `Katalog (${input.catalog.length} Bausteine) kompakt verpackt …` });
@@ -752,7 +912,7 @@ export async function requestAiRecommendation(
     res = await fetch('/api/ai/recommend', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(input),
+      body: JSON.stringify(sanitizedInput),
     });
   } catch {
     throw new AiRequestError(
@@ -841,3 +1001,267 @@ export async function requestAiRecommendation(
     useFreeCanvas: Boolean(freeCanvas),
   };
 }
+
+export interface CanvasVariantRequestInput {
+  title: string;
+  summary?: string;
+  html: string;
+  css: string;
+  js?: string;
+  targetAppearance: AppearanceMode;
+}
+
+export interface CanvasVariantResult {
+  css: string;
+  html?: string;
+  js?: string;
+}
+
+export const CANVAS_VARIANT_RESPONSE_SCHEMA = {
+  type: 'object',
+  properties: {
+    css: {
+      type: 'string',
+      description: 'Vollständiges, eigenständiges CSS für den gewünschten Hell- oder Dunkelmodus (alle Layout-Regeln + angepasste Farben, Kontraste & Schatten).',
+    },
+    html: {
+      type: 'string',
+      description: 'Optional nur ausfüllen, falls im HTML fest verdrahtete Inline-Farben oder SVG-Fills angepasst werden müssen – sonst weglassen oder leer lassen.',
+    },
+    js: {
+      type: 'string',
+      description: 'Optional nur ausfüllen, falls im JS fest verdrahtete Canvas-/Zeichenfarben angepasst werden müssen – sonst weglassen oder leer lassen.',
+    },
+  },
+  required: ['css'],
+};
+
+/** Baut System- und Nutzeranweisung für die automatische Erstellung des fehlenden Hell- oder Dunkelmodus. */
+export function buildCanvasVariantPromptParts(input: CanvasVariantRequestInput): {
+  systemInstruction: string;
+  userMessage: string;
+} {
+  const isTargetDark = input.targetAppearance === 'dark';
+  const targetLabel = isTargetDark ? 'Dunkelmodus (Dark Mode)' : 'Hellmodus (Light Mode)';
+  const systemInstruction = [
+    'Du bist der Design-Assistent von StyleMixer (StilMixer).',
+    `Deine Aufgabe: Erstelle für ein bestehendes freies Webdesign die fehlende ${targetLabel}-Version.`,
+    'Regeln:',
+    '1. Behalte Aufbau, Struktur, Animationen, Schriften, Abstände, Thema und alle IDs/Klassen/Interaktionen exakt bei.',
+    isTargetDark
+      ? '2. Gestalte alle Farben gezielt für einen edlen, kontrastreichen Dunkelmodus: tiefe dunkle Hintergründe, sauber abgestufte dunkle Karten/Flächen, feine Ränder, gut lesbare helle Schrift und passende Leucht-/Akzentfarben.'
+      : '2. Gestalte alle Farben gezielt für einen freundlichen, klaren Hellmodus: helle Hintergründe, saubere helle Karten/Flächen, feine Ränder, dunkle gut lesbare Schrift und harmonische, kontraststarke Akzentfarben.',
+    '3. Gib in `css` das vollständige CSS für diese Ansicht zurück (nicht nur einen Teil-Patch!), sodass es sofort ohne das alte CSS funktioniert. Behalte `{{IMG:...}}`-Platzhalter unverändert bei.',
+    '4. Gib `html` und `js` NUR zurück, wenn dort hart kodierte Farben (z. B. SVG-`fill` oder `<canvas>`-Farbwerte) angepasst werden müssen; ansonsten lasse sie weg.',
+  ].join('\n');
+
+  const userMessage = [
+    `Ziel-Modus: ${targetLabel} (html[data-appearance="${input.targetAppearance}"])`,
+    `Titel: ${input.title}`,
+    ...(input.summary ? [`Beschreibung: ${input.summary}`] : []),
+    `Aktuelles HTML:\n${input.html.slice(0, 35_000)}`,
+    `Aktuelles CSS:\n${input.css.slice(0, 35_000)}`,
+    ...(input.js ? [`Aktuelles JS:\n${input.js.slice(0, 15_000)}`] : []),
+  ].join('\n\n');
+
+  return { systemInstruction, userMessage };
+}
+
+/**
+ * Erstellt die fehlende Hell- oder Dunkel-Variante einer freien KI-Leinwand
+ * (direkt über den eigenen Gemini API-Key oder über `/api/ai/canvas-variant`).
+ */
+export async function requestFreeCanvasAppearanceVariant(
+  input: CanvasVariantRequestInput,
+  userApiKey: string,
+): Promise<CanvasVariantResult> {
+  const cleanedKey = userApiKey.trim();
+  const { systemInstruction, userMessage } = buildCanvasVariantPromptParts(input);
+
+  if (cleanedKey) {
+    let rawText = '';
+    try {
+      const { GoogleGenAI } = await import('@google/genai');
+      const client = new GoogleGenAI({ apiKey: cleanedKey });
+      const interaction = await client.interactions.create({
+        model: 'gemini-3.5-flash-lite',
+        input: userMessage,
+        system_instruction: systemInstruction,
+        store: false,
+        generation_config: { thinking_level: 'low' },
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: CANVAS_VARIANT_RESPONSE_SCHEMA,
+        },
+      });
+      rawText = (interaction.output_text ?? '').trim();
+    } catch (err: unknown) {
+      const rawMsg = err instanceof Error ? err.message : 'Unbekannter Fehler';
+      if (/PERMISSION_DENIED|API_KEY_INVALID|API key not valid|UNAUTHENTICATED|\b401\b|\b403\b/i.test(rawMsg)) {
+        throw new AiRequestError(
+          'Dein gespeicherter Gemini API-Key ist ungültig oder wurde abgelehnt.',
+          'INVALID_KEY',
+          true,
+        );
+      }
+      if (/RESOURCE_EXHAUSTED|\b429\b/i.test(rawMsg)) {
+        throw new AiRequestError(
+          'Das Gemini-Kontingent ist vorübergehend erreicht. Bitte versuche es gleich noch einmal.',
+          'QUOTA',
+          false,
+        );
+      }
+      throw new AiRequestError(
+        `Die Modus-Variante konnte nicht erstellt werden: ${rawMsg}`,
+        'UPSTREAM_ERROR',
+        isApiKeyErrorMessage(rawMsg),
+      );
+    }
+
+    if (!rawText) {
+      throw new AiRequestError('Die KI hat keine CSS-Variante zurückgeliefert.', 'UPSTREAM_ERROR', false);
+    }
+    let parsed: Record<string, unknown>;
+    try {
+      parsed = JSON.parse(rawText) as Record<string, unknown>;
+    } catch {
+      throw new AiRequestError('Die KI-Antwort für den Moduswechsel war ungültig.', 'UPSTREAM_ERROR', false);
+    }
+    const css = typeof parsed.css === 'string' ? parsed.css.trim().slice(0, 45_000) : '';
+    const html = typeof parsed.html === 'string' ? parsed.html.trim().slice(0, 65_000) : '';
+    const js = typeof parsed.js === 'string' ? parsed.js.trim().slice(0, 30_000) : '';
+    if (!css) {
+      throw new AiRequestError('Die KI hat kein passendes CSS für diesen Modus geliefert.', 'UPSTREAM_ERROR', false);
+    }
+    return {
+      css,
+      html: html || undefined,
+      js: js || undefined,
+    };
+  }
+
+  let res: Response;
+  try {
+    res = await fetch('/api/ai/canvas-variant', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    });
+  } catch {
+    throw new AiRequestError(
+      'Kein Gemini API-Key vorhanden und kein KI-Server erreichbar. Bitte trage deinen API-Key in den Einstellungen ein.',
+      'MISSING_KEY',
+      true,
+    );
+  }
+
+  const contentType = res.headers.get('content-type') || '';
+  if (!contentType.includes('application/json')) {
+    throw new AiRequestError(
+      'Auf dieser Webseite läuft kein KI-Server. Bitte trage deinen eigenen Gemini API-Key in den Einstellungen ein.',
+      'MISSING_KEY',
+      true,
+    );
+  }
+
+  const payload = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!res.ok) {
+    const errText =
+      typeof payload?.error === 'string'
+        ? payload.error
+        : `Fehler ${res.status}: Modus-Variante konnte nicht erstellt werden.`;
+    const code = typeof payload?.code === 'string' ? payload.code : '';
+    const isMissingOrInvalid =
+      res.status === 401 ||
+      res.status === 403 ||
+      res.status === 404 ||
+      res.status === 405 ||
+      res.status === 503 ||
+      code === 'MISSING_KEY' ||
+      code === 'INVALID_KEY' ||
+      isApiKeyErrorMessage(errText);
+    throw new AiRequestError(
+      errText,
+      code === 'INVALID_KEY' || res.status === 403 || res.status === 401
+        ? 'INVALID_KEY'
+        : code === 'QUOTA' || res.status === 429
+          ? 'QUOTA'
+          : isMissingOrInvalid
+            ? 'MISSING_KEY'
+            : 'UPSTREAM_ERROR',
+      isMissingOrInvalid,
+    );
+  }
+
+  const css = typeof payload.css === 'string' ? payload.css.trim().slice(0, 45_000) : '';
+  const html = typeof payload.html === 'string' ? payload.html.trim().slice(0, 65_000) : '';
+  const js = typeof payload.js === 'string' ? payload.js.trim().slice(0, 30_000) : '';
+  if (!css) {
+    throw new AiRequestError('Die KI hat kein passendes CSS für diesen Modus geliefert.', 'UPSTREAM_ERROR', false);
+  }
+  return {
+    css,
+    html: html || undefined,
+    js: js || undefined,
+  };
+}
+
+const PURE_MODE_FILLER_TOKENS = new Set([
+  'ich', 'moechte', 'michte', 'möchte', 'will', 'haette', 'hätte', 'gerne', 'gern', 'bitte',
+  'doch', 'lieber', 'einfach', 'nur', 'mal', 'eben', 'jetzt', 'noch', 'auf', 'in', 'im', 'ins',
+  'an', 'den', 'die', 'das', 'der', 'des', 'dem', 'ein', 'eine', 'einen', 'einem', 'einer',
+  'zu', 'zum', 'zur', 'fuer', 'für', 'um', 'ueber', 'über', 'bei', 'von', 'mir', 'uns', 'es',
+  'sie', 'ihn', 'und', 'auch', 'als', 'wieder', 'zurueck', 'zurück', 'umschalten', 'schalte',
+  'schalten', 'schalt', 'wechsel', 'wechsle', 'wechseln', 'switche', 'switchen', 'switch',
+  'ueberswitch', 'überswitch', 'ueberswitche', 'überswitche', 'ueberswitschen', 'überswitschen',
+  'umstellen', 'stelle', 'stellen', 'mach', 'mache', 'machen', 'setze', 'setzen', 'aktivieren',
+  'aktiviere', 'einschalten', 'modus', 'mode', 'ansicht', 'einstellung', 'einstellungen',
+  'webseite', 'website', 'seite', 'vorschau', 'demo', 'app', 'oberflaeche', 'oberfläche',
+  'cockpit', 'seitenleiste', 'menue', 'menü', 'alles', 'beides', 'hell', 'helle', 'hellen',
+  'heller', 'helles', 'hellmodus', 'light', 'lightmode', 'dunkel', 'dunkle', 'dunklen',
+  'dunkler', 'dunkles', 'dunkelmodus', 'dark', 'darkmode', 'nachtmodus',
+]);
+
+/**
+ * Erkennt zuverlässig, ob der Nutzer ausschließlich einen Hell-/Dunkel-Modus-Wechsel
+ * ohne inhaltliches Neudesign wünscht (z. B. „ich möchte doch im hellen Modus“).
+ */
+export function detectPureAppearanceSwitch(
+  rawPrompt: string,
+): { appearance?: AppearanceMode; shellAppearance?: AppearanceMode } | null {
+  const prompt = rawPrompt.trim();
+  if (!prompt || prompt.length > 110) return null;
+
+  const mentionsLight = /\b(hell(?:e|en|er|es|modus)?|light(?:\s*-?\s*mode)?)\b/i.test(prompt);
+  const mentionsDark = /\b(dunkel(?:e|en|er|es|n|modus)?|dark(?:\s*-?\s*mode)?|nachtmodus)\b/i.test(prompt);
+  if (mentionsLight === mentionsDark) return null;
+
+  const target: AppearanceMode = mentionsLight ? 'light' : 'dark';
+  const tokens = prompt
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s-]/gu, ' ')
+    .split(/[\s-]+/)
+    .map((t) => t.trim())
+    .filter(Boolean);
+
+  if (tokens.length === 0) return null;
+  for (const token of tokens) {
+    if (!PURE_MODE_FILLER_TOKENS.has(token)) {
+      return null;
+    }
+  }
+
+  const mentionsShell = /\b(app|oberfl[äa]che|cockpit|seitenleiste|men[üu])\b/i.test(prompt);
+  const mentionsWeb = /\b(webseite|website|seite|vorschau|demo)\b/i.test(prompt);
+  const mentionsBoth = /\b(alles|beides)\b/i.test(prompt);
+
+  if (mentionsBoth) {
+    return { appearance: target, shellAppearance: target };
+  }
+  if (mentionsShell && !mentionsWeb) {
+    return { shellAppearance: target };
+  }
+  return { appearance: target };
+}
+

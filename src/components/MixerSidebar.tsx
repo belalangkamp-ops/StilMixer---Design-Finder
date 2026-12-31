@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Check, ChevronDown, ChevronRight, Search, Sparkles, X } from 'lucide-react';
 import { STYLE_BLOCKS, STYLE_BLOCKS_BY_ID } from '../data/blocks';
 import { MOOD_OPTIONS, STYLE_CATEGORIES } from '../data/categories';
-import { MEDIUM_MODE_IDS, MEDIUM_MODE_ID_SET, getMediumModeBlocks } from '../data/mediumMode';
+import { MEDIUM_MODE_IDS, MEDIUM_MODE_ID_SET } from '../data/mediumMode';
 import { SIMPLE_MODE_GROUPS, SIMPLE_MODE_IDS } from '../data/simpleMode';
 import {
   AiCreationsState,
@@ -125,7 +125,9 @@ export const MixerSidebar: React.FC<MixerSidebarProps> = ({
 
   const activeSet = new Set(activeIds);
   const isMedium = mode === 'medium';
-  const availableBlocks = isMedium ? getMediumModeBlocks() : STYLE_BLOCKS;
+  const availableBlocks = isMedium
+    ? STYLE_BLOCKS.filter((b) => MEDIUM_MODE_ID_SET.has(b.id) || activeSet.has(b.id))
+    : STYLE_BLOCKS;
   const isCrossCategoryMode = Boolean(searchQuery.trim() || selectedMood || onlyActive);
 
   const filtered = filterBlocks(availableBlocks, {

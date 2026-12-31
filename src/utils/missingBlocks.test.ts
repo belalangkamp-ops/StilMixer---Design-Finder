@@ -115,10 +115,37 @@ test('sanitizeAiMixResponse strictly drops invented block IDs while preserving v
   assert.deepEqual(sanitized.droppedInvalidIds, ['fake-hallucinated-id', 'nonexistent-999']);
   assert.equal(sanitized.templateId, 'shop');
   assert.equal(sanitized.appearance, 'dark');
+  assert.equal(sanitized.shellAppearance, undefined);
   assert.equal(sanitized.colorFocus?.hex, '#0EA5E9');
   assert.equal(sanitized.colorFocus?.strength, 70);
   assert.equal(sanitized.missingBlocks.length, 1);
   assert.equal(sanitized.missingBlocks[0].name, 'Dampf-Animation');
+
+  const withShell = sanitizeAiMixResponse(
+    {
+      reply: 'Oberfläche umgeschaltet.',
+      selectedIds: [],
+      appearance: 'light',
+      shellAppearance: 'dark',
+      missingBlocks: [],
+      actions: [
+        { type: 'set_device', deviceMode: 'mobile' },
+        { type: 'set_auto_save_chat', enabled: true },
+        { type: 'unknown_action' },
+      ],
+      approvalRequest: {
+        kind: 'favorites_access',
+        title: 'Favoriten freigeben?',
+        description: 'Darf ich auf gespeicherte Favoriten zugreifen?',
+      },
+    },
+    STYLE_BLOCKS_BY_ID,
+  );
+  assert.equal(withShell.appearance, 'light');
+  assert.equal(withShell.shellAppearance, 'dark');
+  assert.equal(withShell.actions?.length, 2);
+  assert.equal(withShell.approvalRequest?.kind, 'favorites_access');
+  assert.equal(withShell.approvalRequest?.status, 'pending');
 });
 
 test('buildMissingBlocksCodingPrompt and buildMissingBlocksJson include all required fields and StyleMixer format', () => {

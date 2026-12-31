@@ -2,8 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   canSkipPromo,
+  clampAdvanceAtSpeechBoundary,
   clampPromoTime,
   DEFAULT_PROMO_SOUND_ON,
+  estimateGermanSpeechMs,
   getActivePromoSceneIndex,
   getMaxAllowedSeekMs,
   getPromoSceneNarration,
@@ -43,17 +45,17 @@ test('skip lock blocks skipping strictly until 10 seconds have elapsed', () => {
 
 test('active scene and local progress calculate cleanly', () => {
   assert.equal(getActivePromoSceneIndex(0), 0);
-  assert.equal(getActivePromoSceneIndex(5_500), 1);
-  assert.equal(getActivePromoSceneIndex(10_000), 2);
-  assert.equal(getActivePromoSceneIndex(18_000), 3);
-  assert.equal(getActivePromoSceneIndex(26_000), 4);
-  assert.equal(getActivePromoSceneIndex(36_000), 5);
+  assert.equal(getActivePromoSceneIndex(5_000), 1);
+  assert.equal(getActivePromoSceneIndex(10_500), 2);
+  assert.equal(getActivePromoSceneIndex(21_500), 3);
+  assert.equal(getActivePromoSceneIndex(37_000), 4);
+  assert.equal(getActivePromoSceneIndex(49_500), 5);
   assert.equal(getActivePromoSceneIndex(PROMO_TOTAL_MS + 5_000), 5);
 
   assert.equal(getSceneLocalProgress(0, 0), 0);
-  assert.equal(getSceneLocalProgress(2_750, 0), 0.5);
-  assert.equal(getSceneLocalProgress(5_500, 0), 1);
-  assert.equal(getSceneLocalProgress(5_500, 1), 0);
+  assert.equal(getSceneLocalProgress(2_500, 0), 0.5);
+  assert.equal(getSceneLocalProgress(5_000, 0), 1);
+  assert.equal(getSceneLocalProgress(5_000, 1), 0);
   assert.equal(clampPromoTime(-100), 0);
   assert.equal(clampPromoTime(Number.NaN), 0);
 });
@@ -79,17 +81,41 @@ test('promo seen flag persists cleanly via storage interface', () => {
   assert.equal(hasSeenPromo(mockStorage), true);
 });
 
-test('promo audio defaults to on and provides German narration for every scene', () => {
+test('promo audio defaults to on and scene durations comfortably fit German speech', () => {
   assert.equal(DEFAULT_PROMO_SOUND_ON, true);
   for (const scene of PROMO_SCENES) {
     const narration = getPromoSceneNarration(scene.id);
+    const sceneDuration = scene.endMs - scene.startMs;
+    const estimatedSpeech = estimateGermanSpeechMs(narration, 1.05);
     assert.ok(narration.length >= 25, `Narration too short for scene ${scene.id}`);
+    assert.ok(
+      sceneDuration >= estimatedSpeech,
+      `Scene ${scene.id} (${sceneDuration} ms) is shorter than estimated speech (${estimatedSpeech} ms)`,
+    );
   }
+  const settingsNarration = getPromoSceneNarration('settings').toLowerCase();
+  assert.ok(settingsNarration.includes('link'));
+  assert.ok(settingsNarration.includes('google ai studio'));
   const privacyNarration = getPromoSceneNarration('privacy').toLowerCase();
   assert.ok(privacyNarration.includes('lokal'));
   assert.ok(privacyNarration.includes('keinen zugriff'));
   assert.ok(privacyNarration.includes('ki-assistenten'));
-  assert.ok(getPromoSceneNarration('cta').includes('komplettem Umfang'));
+  const ctaNarration = getPromoSceneNarration('cta').toLowerCase();
+  assert.ok(ctaNarration.includes('komplettem umfang'));
+  assert.ok(
+    ctaNarration.indexOf('komplettem umfang') < ctaNarration.indexOf('standard-assistenten'),
+  );
+});
+
+test('clampAdvanceAtSpeechBoundary waits before switching scene while narration is speaking', () => {
+  const settingsEnd = PROMO_SCENES[3].endMs;
+  const beforeEnd = settingsEnd - 15;
+  const held = clampAdvanceAtSpeechBoundary(beforeEnd, settingsEnd + 25, true);
+  assert.equal(getActivePromoSceneIndex(held), 3);
+  assert.ok(held < settingsEnd);
+
+  const released = clampAdvanceAtSpeechBoundary(held, held + 60, false);
+  assert.equal(getActivePromoSceneIndex(released), 4);
 });
 
 test('pickPreferredGermanVoice prefers natural German voices and handles missing voices', () => {

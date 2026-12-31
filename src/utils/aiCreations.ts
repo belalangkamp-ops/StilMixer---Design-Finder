@@ -9,6 +9,7 @@ import {
   AiExtraEffect,
   AiFontPreset,
   AiFreeCanvas,
+  AiFreeCanvasVariant,
   AiFreedomSettings,
   AiImageFit,
   AiImageFrame,
@@ -491,6 +492,23 @@ export function sanitizeAiCustomLayout(raw: unknown): AiCustomLayout | null {
 }
 
 const SAFE_GOOGLE_FONT_RE = /^[A-Za-z0-9 ]{2,40}$/;
+const LIGHT_APPEARANCE_CSS_RE = /data-appearance\s*=\s*["']?light["']?/i;
+const DARK_APPEARANCE_CSS_RE = /data-appearance\s*=\s*["']?dark["']?/i;
+
+function sanitizeAiFreeCanvasVariant(raw: unknown): AiFreeCanvasVariant | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const o = raw as Record<string, unknown>;
+  const css = typeof o.css === 'string' ? o.css.trim().slice(0, 45_000) : '';
+  const html = typeof o.html === 'string' ? o.html.trim().slice(0, 65_000) : '';
+  const js = typeof o.js === 'string' ? o.js.trim().slice(0, 30_000) : '';
+  if (!css && !html) return null;
+  return {
+    css,
+    html: html || undefined,
+    js: js || undefined,
+    createdAt: typeof o.createdAt === 'number' && Number.isFinite(o.createdAt) ? o.createdAt : Date.now(),
+  };
+}
 
 /** Validiert eine freie KI-Leinwand (HTML/CSS/JS für die sicher isolierte Sandbox). */
 export function sanitizeAiFreeCanvas(raw: unknown): AiFreeCanvas | null {
@@ -517,6 +535,25 @@ export function sanitizeAiFreeCanvas(raw: unknown): AiFreeCanvas | null {
         .slice(0, 4)
     : [];
 
+  const sourceAppearance: AppearanceMode | undefined =
+    o.sourceAppearance === 'light' || o.sourceAppearance === 'dark'
+      ? o.sourceAppearance
+      : undefined;
+
+  const rawVariants =
+    o.appearanceVariants && typeof o.appearanceVariants === 'object' && !Array.isArray(o.appearanceVariants)
+      ? (o.appearanceVariants as Record<string, unknown>)
+      : null;
+  const lightVar = rawVariants ? sanitizeAiFreeCanvasVariant(rawVariants.light) : null;
+  const darkVar = rawVariants ? sanitizeAiFreeCanvasVariant(rawVariants.dark) : null;
+  const appearanceVariants: AiFreeCanvas['appearanceVariants'] =
+    lightVar || darkVar
+      ? {
+          ...(lightVar ? { light: lightVar } : {}),
+          ...(darkVar ? { dark: darkVar } : {}),
+        }
+      : undefined;
+
   return {
     id: sanitizeSlugId(o.id || tabLabel, 'ki-canvas'),
     tabLabel,
@@ -535,7 +572,75 @@ export function sanitizeAiFreeCanvas(raw: unknown): AiFreeCanvas | null {
     css: cssRaw,
     js: jsRaw || undefined,
     googleFonts: googleFonts.length > 0 ? googleFonts : undefined,
+    sourceAppearance,
+    appearanceVariants,
     createdAt: typeof o.createdAt === 'number' && Number.isFinite(o.createdAt) ? o.createdAt : Date.now(),
+  };
+}
+
+/** Prüft, ob eine freie KI-Leinwand den gewünschten Hell-/Dunkel-Modus bereits unterstützt. */
+export function hasCanvasAppearanceSupport(
+  canvas: Pick<AiFreeCanvas, 'css' | 'sourceAppearance' | 'appearanceVariants'>,
+  appearance: AppearanceMode,
+): boolean {
+  if (canvas.appearanceVariants?.[appearance]?.css || canvas.appearanceVariants?.[appearance]?.html) {
+    return true;
+  }
+  const hasLightCss = LIGHT_APPEARANCE_CSS_RE.test(canvas.css);
+  const hasDarkCss = DARK_APPEARANCE_CSS_RE.test(canvas.css);
+  if (hasLightCss && hasDarkCss) {
+    return true;
+  }
+  if (appearance === 'light' && hasLightCss) return true;
+  if (appearance === 'dark' && hasDarkCss) return true;
+  if (canvas.sourceAppearance === appearance) return true;
+  return false;
+}
+
+/** Prüft, ob sowohl Hell- als auch Dunkelmodus für die freie KI-Leinwand vorliegen. */
+export function hasDualCanvasAppearances(
+  canvas: Pick<AiFreeCanvas, 'css' | 'sourceAppearance' | 'appearanceVariants'>,
+): boolean {
+  return (
+    hasCanvasAppearanceSupport(canvas, 'light') &&
+    hasCanvasAppearanceSupport(canvas, 'dark')
+  );
+}
+
+/** Speichert eine neu erzeugte Hell-/Dunkel-Variante und erhält die bisherige Version ebenfalls. */
+export function applyCanvasAppearanceVariant(
+  canvas: AiFreeCanvas,
+  targetAppearance: AppearanceMode,
+  variant: { css: string; html?: string; js?: string },
+  fallbackSourceAppearance?: AppearanceMode,
+): AiFreeCanvas {
+  const otherAppearance: AppearanceMode = targetAppearance === 'dark' ? 'light' : 'dark';
+  const existingSource: AppearanceMode =
+    canvas.sourceAppearance ?? fallbackSourceAppearance ?? otherAppearance;
+  const existingVariants = canvas.appearanceVariants ?? {};
+  const preservedSourceVariant: AiFreeCanvasVariant = existingVariants[existingSource] ?? {
+    css: canvas.css,
+    html: canvas.html,
+    js: canvas.js,
+    createdAt: canvas.createdAt,
+  };
+
+  const now = Date.now();
+  const nextTargetVariant: AiFreeCanvasVariant = {
+    css: variant.css.trim().slice(0, 45_000),
+    html: variant.html?.trim() ? variant.html.trim().slice(0, 65_000) : undefined,
+    js: variant.js?.trim() ? variant.js.trim().slice(0, 30_000) : undefined,
+    createdAt: now,
+  };
+
+  return {
+    ...canvas,
+    sourceAppearance: existingSource,
+    appearanceVariants: {
+      ...existingVariants,
+      ...(existingSource !== targetAppearance ? { [existingSource]: preservedSourceVariant } : {}),
+      [targetAppearance]: nextTargetVariant,
+    },
   };
 }
 
@@ -572,13 +677,18 @@ function buildCanvasDocument(
     imageMap.set(img.id.toLowerCase(), img);
   }
 
-  const resolvedHtml = replaceImagePlaceholders(canvas.html, imageMap, true);
+  const activeVariant = canvas.appearanceVariants?.[appearance];
+  const rawHtml = activeVariant?.html?.trim() ? activeVariant.html : canvas.html;
+  const rawCss = activeVariant?.css?.trim() ? activeVariant.css : canvas.css;
+  const rawJs = activeVariant?.js !== undefined ? activeVariant.js : canvas.js;
+
+  const resolvedHtml = replaceImagePlaceholders(rawHtml, imageMap, true);
   // Verhindert, dass ein versehentliches </style> oder </script> den Container verlässt
-  const resolvedCss = replaceImagePlaceholders(canvas.css, imageMap, false).replace(
+  const resolvedCss = replaceImagePlaceholders(rawCss, imageMap, false).replace(
     /<\/style/gi,
     '<\\/style',
   );
-  const safeJs = (canvas.js ?? '').replace(/<\/script/gi, '<\\/script');
+  const safeJs = (rawJs ?? '').replace(/<\/script/gi, '<\\/script');
 
   const safeFonts = (canvas.googleFonts ?? []).filter((f) => SAFE_GOOGLE_FONT_RE.test(f));
   const fontLink =

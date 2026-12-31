@@ -24,6 +24,7 @@ import {
   buildAiDesignPrompt,
   buildRecipeCss,
   buildRecipeText,
+  resolveEffectivePromptMode,
 } from '../utils/styleEngine';
 import {
   downloadDataUrl,
@@ -130,6 +131,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   const hasAnyAiExtension = Boolean(
     activeTheme || activeLayout || activeCanvas || enabledCustomBlocks.length > 0 || webImagesCount > 0,
   );
+  const effectiveExportMode = resolveEffectivePromptMode(mode, activeIds, hasAnyAiExtension);
 
   const aiPrompt = buildAiDesignPrompt({
     activeIds,
@@ -189,7 +191,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         activeIds,
         colorFocus,
         appearance,
-        mode,
+        mode: effectiveExportMode,
         templateId,
         previewElement: getCanvasElement(),
       });
@@ -211,7 +213,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         activeIds,
         colorFocus,
         appearance,
-        mode,
+        mode: effectiveExportMode,
         templateId,
         referenceImages,
       });

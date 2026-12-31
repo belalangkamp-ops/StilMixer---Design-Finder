@@ -20,8 +20,27 @@ import {
 import { STYLE_BLOCKS_BY_ID } from '../data/blocks';
 import { STYLE_CATEGORIES } from '../data/categories';
 import { BASE_COLOR_PRESETS } from '../data/colors';
+import { MEDIUM_MODE_ID_SET } from '../data/mediumMode';
+import { SIMPLE_MODE_IDS } from '../data/simpleMode';
 import { STICKER_SETS } from '../data/stickers';
 import { DEMO_TEMPLATES } from '../data/templates';
+
+const SIMPLE_MODE_ID_SET = new Set(SIMPLE_MODE_IDS);
+
+export function resolveEffectivePromptMode(
+  mode: ExperienceMode,
+  activeIds: string[],
+  hasAiExtensions = false,
+): ExperienceMode {
+  if (mode === 'advanced' || hasAiExtensions) return 'advanced';
+  if (mode === 'simple' && activeIds.some((id) => !SIMPLE_MODE_ID_SET.has(id))) {
+    return 'advanced';
+  }
+  if (mode === 'medium' && activeIds.some((id) => !MEDIUM_MODE_ID_SET.has(id))) {
+    return 'advanced';
+  }
+  return mode;
+}
 
 const LIGHT_POLARITY_IDS = new Set(['col-light']);
 const DARK_POLARITY_IDS = new Set(['col-dark', 'col-oled']);
@@ -1127,6 +1146,12 @@ export function buildAiDesignPrompt(input: AiDesignPromptInput): string {
       aiResolved.webImages.length > 0,
   );
 
+  const effectiveDetailMode = resolveEffectivePromptMode(
+    input.mode,
+    input.activeIds,
+    hasAiExtensions,
+  );
+
   const lines: string[] = [
     'Bitte gestalte bzw. aktualisiere meine Webseite nach der folgenden, vollständig beschriebenen Design-Vorgabe.',
     'Du brauchst kein Vorwissen über das Werkzeug, mit dem diese Auswahl zusammengestellt wurde – alle gewünschten Stile, Effekte und Farbregeln stehen direkt hier im Text' +
@@ -1136,9 +1161,9 @@ export function buildAiDesignPrompt(input: AiDesignPromptInput): string {
     ...(aiResolved.topic
       ? [`- Thema / Projekt-Ausrichtung: ${aiResolved.topic} (alle Texte, Symbole, Stilelemente und die Gesamtatmosphäre konsequent darauf abstimmen).`]
       : []),
-    input.mode === 'simple'
+    effectiveDetailMode === 'simple'
       ? '- Detailgrad: Einfach (klare, reduzierte Umsetzung mit Fokus auf die unten genannten Kern-Merkmale – ruhig, aufgeräumt und nicht überladen).'
-      : input.mode === 'medium'
+      : effectiveDetailMode === 'medium'
         ? '- Detailgrad: Mittel (ausgewogene, vielseitige Umsetzung mit den ausgewählten Kern-Stilen, Effekten und Details – charakterstark, aber gut strukturiert).'
         : '- Detailgrad: Erweitert (vollständige, detailreiche Umsetzung aller unten aufgeführten Stile, Effekte, Sticker und Feinabstimmungen).',
     `- Helligkeit / Modus: ${

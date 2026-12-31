@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowRight,
   Code2,
+  ExternalLink,
   Eye,
   HardDrive,
   Image as ImageIcon,
@@ -21,6 +22,7 @@ import {
 } from 'lucide-react';
 import {
   canSkipPromo,
+  clampAdvanceAtSpeechBoundary,
   DEFAULT_PROMO_SOUND_ON,
   getActivePromoSceneIndex,
   getMaxAllowedSeekMs,
@@ -32,6 +34,21 @@ import {
   PROMO_TOTAL_MS,
   type PromoSceneId,
 } from '../utils/promoVideo';
+import promoHeroAudio from '../assets/audio/promo-hero.mp3';
+import promoMorphsAudio from '../assets/audio/promo-morphs.mp3';
+import promoFeaturesAudio from '../assets/audio/promo-features.mp3';
+import promoSettingsAudio from '../assets/audio/promo-settings.mp3';
+import promoPrivacyAudio from '../assets/audio/promo-privacy.mp3';
+import promoCtaAudio from '../assets/audio/promo-cta.mp3';
+
+const PROMO_SCENE_AUDIO_URLS: Record<PromoSceneId, string> = {
+  hero: promoHeroAudio,
+  morphs: promoMorphsAudio,
+  features: promoFeaturesAudio,
+  settings: promoSettingsAudio,
+  privacy: promoPrivacyAudio,
+  cta: promoCtaAudio,
+};
 
 interface AiPromoVideoModalProps {
   open: boolean;
@@ -297,8 +314,28 @@ export const AiPromoVideoModal: React.FC<AiPromoVideoModalProps> = ({
   const prevWorldRef = useRef<number>(-1);
   const lastSpokenSceneRef = useRef<number>(-1);
   const speechBlockedRef = useRef<boolean>(false);
+  const speechBusyRef = useRef<boolean>(false);
+  const speechSceneIndexRef = useRef<number>(-1);
+  const speechStartedAtRef = useRef<number>(0);
+  const audioElRef = useRef<HTMLAudioElement | null>(null);
+  const synthActiveRef = useRef<boolean>(false);
 
   const stopSpeech = useCallback(() => {
+    speechBusyRef.current = false;
+    speechSceneIndexRef.current = -1;
+    synthActiveRef.current = false;
+    const audio = audioElRef.current;
+    if (audio) {
+      audio.onended = null;
+      audio.onerror = null;
+      audio.onplaying = null;
+      try {
+        audio.pause();
+        audio.currentTime = 0;
+      } catch {
+        // Ignorieren
+      }
+    }
     try {
       if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
         window.speechSynthesis.cancel();
@@ -308,43 +345,131 @@ export const AiPromoVideoModal: React.FC<AiPromoVideoModalProps> = ({
     }
   }, []);
 
+  const speakFallbackSynthesis = useCallback((sceneId: PromoSceneId, sceneIndex: number) => {
+    try {
+      if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+      const text = getPromoSceneNarration(sceneId);
+      if (!text) return;
+
+      const synth = window.speechSynthesis;
+      synth.cancel();
+
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = 'de-DE';
+      utterance.rate = 1.05;
+      utterance.pitch = 1.0;
+      utterance.volume = 1.0;
+
+      const preferredVoice = pickPreferredGermanVoice(synth.getVoices());
+      if (preferredVoice) {
+        utterance.voice = preferredVoice;
+      }
+
+      utterance.onstart = () => {
+        speechBlockedRef.current = false;
+        speechBusyRef.current = true;
+        synthActiveRef.current = true;
+        speechSceneIndexRef.current = sceneIndex;
+        speechStartedAtRef.current = performance.now();
+      };
+      utterance.onend = () => {
+        if (speechSceneIndexRef.current === sceneIndex) {
+          speechBusyRef.current = false;
+          synthActiveRef.current = false;
+        }
+      };
+      utterance.onerror = (ev) => {
+        if (speechSceneIndexRef.current === sceneIndex) {
+          speechBusyRef.current = false;
+          synthActiveRef.current = false;
+        }
+        if (ev.error === 'not-allowed') {
+          speechBlockedRef.current = true;
+        }
+      };
+
+      lastSpokenSceneRef.current = sceneIndex;
+      speechSceneIndexRef.current = sceneIndex;
+      speechBusyRef.current = true;
+      synthActiveRef.current = true;
+      speechStartedAtRef.current = performance.now();
+      synth.speak(utterance);
+    } catch {
+      speechBusyRef.current = false;
+      synthActiveRef.current = false;
+    }
+  }, []);
+
   const speakScene = useCallback(
     (sceneId: PromoSceneId, sceneIndex: number) => {
+      const audioSrc = PROMO_SCENE_AUDIO_URLS[sceneId];
+      if (!audioSrc || typeof Audio === 'undefined') {
+        speakFallbackSynthesis(sceneId, sceneIndex);
+        return;
+      }
+
       try {
-        if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-        const text = getPromoSceneNarration(sceneId);
-        if (!text) return;
-
-        const synth = window.speechSynthesis;
-        synth.cancel();
-
-        const utterance = new SpeechSynthesisUtterance(text);
-        utterance.lang = 'de-DE';
-        utterance.rate = sceneId === 'features' || sceneId === 'settings' || sceneId === 'privacy' ? 1.12 : 1.08;
-        utterance.pitch = 1.0;
-        utterance.volume = 1.0;
-
-        const preferredVoice = pickPreferredGermanVoice(synth.getVoices());
-        if (preferredVoice) {
-          utterance.voice = preferredVoice;
+        try {
+          if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+            window.speechSynthesis.cancel();
+          }
+        } catch {
+          // Ignorieren
         }
+        synthActiveRef.current = false;
 
-        utterance.onstart = () => {
+        const audio = audioElRef.current ?? new Audio();
+        audioElRef.current = audio;
+        audio.onended = null;
+        audio.onerror = null;
+        audio.onplaying = null;
+        audio.pause();
+        audio.preload = 'auto';
+        audio.volume = 1.0;
+        audio.src = audioSrc;
+        audio.currentTime = 0;
+
+        lastSpokenSceneRef.current = sceneIndex;
+        speechSceneIndexRef.current = sceneIndex;
+        speechBusyRef.current = true;
+        speechStartedAtRef.current = performance.now();
+
+        audio.onplaying = () => {
           speechBlockedRef.current = false;
         };
-        utterance.onerror = (ev) => {
-          if (ev.error === 'not-allowed') {
-            speechBlockedRef.current = true;
+        audio.onended = () => {
+          if (speechSceneIndexRef.current === sceneIndex) {
+            speechBusyRef.current = false;
+          }
+        };
+        audio.onerror = () => {
+          if (speechSceneIndexRef.current === sceneIndex) {
+            speechBusyRef.current = false;
+            speakFallbackSynthesis(sceneId, sceneIndex);
           }
         };
 
-        lastSpokenSceneRef.current = sceneIndex;
-        synth.speak(utterance);
+        const playPromise = audio.play();
+        if (playPromise && typeof playPromise.catch === 'function') {
+          playPromise.catch((err: unknown) => {
+            const name = err instanceof Error ? err.name : '';
+            if (name === 'NotAllowedError') {
+              speechBlockedRef.current = true;
+              speechBusyRef.current = false;
+              return;
+            }
+            if (name === 'AbortError') {
+              return;
+            }
+            speechBusyRef.current = false;
+            speakFallbackSynthesis(sceneId, sceneIndex);
+          });
+        }
       } catch {
-        // Sprachausgabe blockiert oder nicht verfügbar
+        speakFallbackSynthesis(sceneId, sceneIndex);
       }
     },
-    [],
+    [speakFallbackSynthesis],
   );
 
   useEffect(() => {
@@ -361,6 +486,8 @@ export const AiPromoVideoModal: React.FC<AiPromoVideoModalProps> = ({
     prevWorldRef.current = -1;
     lastSpokenSceneRef.current = -1;
     speechBlockedRef.current = false;
+    speechBusyRef.current = false;
+    speechSceneIndexRef.current = -1;
     lastFrameRef.current = null;
     return () => {
       stopSpeech();
@@ -399,7 +526,22 @@ export const AiPromoVideoModal: React.FC<AiPromoVideoModalProps> = ({
       const delta = Math.min(120, Math.max(0, now - lastFrameRef.current));
       lastFrameRef.current = now;
       setElapsedMs((prev) => {
-        const next = Math.min(PROMO_TOTAL_MS, prev + delta);
+        const currIdx = getActivePromoSceneIndex(prev);
+        const audio = audioElRef.current;
+        const audioPlaying = Boolean(audio && !audio.paused && !audio.ended);
+        const synth =
+          typeof window !== 'undefined' && 'speechSynthesis' in window ? window.speechSynthesis : null;
+        const synthPlaying = synthActiveRef.current && Boolean(synth?.speaking);
+
+        const speechStillRunning =
+          soundOn &&
+          !speechBlockedRef.current &&
+          speechBusyRef.current &&
+          speechSceneIndexRef.current === currIdx &&
+          (audioPlaying || synthPlaying) &&
+          now - speechStartedAtRef.current < 22_000;
+
+        const next = clampAdvanceAtSpeechBoundary(prev, prev + delta, speechStillRunning);
         if (next >= PROMO_TOTAL_MS) {
           setPlaying(false);
         }
@@ -415,7 +557,7 @@ export const AiPromoVideoModal: React.FC<AiPromoVideoModalProps> = ({
         rafRef.current = null;
       }
     };
-  }, [open, playing, videoFinished]);
+  }, [open, playing, videoFinished, soundOn]);
 
   // Dezente Sound-Effekte beim Szenenwechsel (standardmäßig aktiv)
   useEffect(() => {
@@ -436,7 +578,7 @@ export const AiPromoVideoModal: React.FC<AiPromoVideoModalProps> = ({
     }
   }, [open, soundOn, playing, activeScene.id, morphWorldIndex]);
 
-  // Sprachausgabe passend zur jeweiligen Szene vorlesen
+  // Studio-Audio (oder Fallback-Sprachausgabe) passend zur jeweiligen Szene abspielen
   useEffect(() => {
     if (!open || !soundOn) {
       stopSpeech();
@@ -444,13 +586,27 @@ export const AiPromoVideoModal: React.FC<AiPromoVideoModalProps> = ({
       return;
     }
     if (!playing) {
-      stopSpeech();
-      lastSpokenSceneRef.current = -1;
+      const audio = audioElRef.current;
+      if (audio && !audio.paused) {
+        audio.pause();
+      }
+      if (synthActiveRef.current) {
+        stopSpeech();
+        lastSpokenSceneRef.current = -1;
+      }
       return;
     }
     if (videoFinished) return;
     if (lastSpokenSceneRef.current !== activeSceneIndex) {
       speakScene(activeScene.id, activeSceneIndex);
+    } else {
+      const audio = audioElRef.current;
+      if (audio && audio.paused && !audio.ended && audio.src) {
+        speechBusyRef.current = true;
+        void audio.play().catch(() => {
+          speechBusyRef.current = false;
+        });
+      }
     }
   }, [open, soundOn, playing, videoFinished, activeSceneIndex, activeScene.id, speakScene, stopSpeech]);
 
@@ -622,7 +778,7 @@ export const AiPromoVideoModal: React.FC<AiPromoVideoModalProps> = ({
                 </h2>
                 {sceneProgress > 0.24 && (
                   <p className="sm-promo-pop font-display-ui text-2xl sm:text-4xl font-extrabold tracking-tight bg-gradient-to-r from-pink-400 via-violet-300 to-cyan-300 bg-clip-text text-transparent">
-                    Deine ganze Webseite entsteht live.
+                    Das Design für deine Webseite entsteht live.
                   </p>
                 )}
               </div>
@@ -636,7 +792,7 @@ export const AiPromoVideoModal: React.FC<AiPromoVideoModalProps> = ({
                 <div className="rounded-xl bg-[#0b1020]/95 px-4 py-3.5 flex items-center gap-3 text-left">
                   <Sparkles className="w-5 h-5 text-cyan-300 shrink-0" aria-hidden="true" />
                   <div className="flex-1 font-mono-ui text-xs sm:text-sm text-white/95 truncate min-h-[1.25rem]">
-                    {typedPrompt || <span className="text-white/40">Beschreibe deine Traum-Webseite…</span>}
+                    {typedPrompt || <span className="text-white/40">Beschreibe dein Wunsch-Design…</span>}
                     <span className="inline-block w-0.5 h-4 bg-cyan-300 align-middle ml-0.5 sm-promo-caret" />
                   </div>
                   <span
@@ -646,7 +802,7 @@ export const AiPromoVideoModal: React.FC<AiPromoVideoModalProps> = ({
                         : 'bg-white/10 text-white/75'
                     }`}
                   >
-                    Bauen
+                    Stylen
                   </span>
                 </div>
               </div>
@@ -681,7 +837,7 @@ export const AiPromoVideoModal: React.FC<AiPromoVideoModalProps> = ({
                   <span className="w-2.5 h-2.5 rounded-full bg-amber-300" />
                   <span className="w-2.5 h-2.5 rounded-full bg-emerald-400" />
                   <span className="ml-2 text-[10px] font-mono-ui text-white/55 truncate">
-                    stilmixer.live/vorschau — {['minecraft-welt', 'retro-os-95', 'orion-cockpit', 'goldkruste-shop'][morphWorldIndex]}
+                    stilmixer.live/design-vorschau — {['minecraft-look', 'retro-os-look', 'orion-ui-stil', 'baeckerei-look'][morphWorldIndex]}
                   </span>
                 </div>
                 <div key={morphWorldIndex} className="flex-1 min-h-0 sm-promo-card-in">
@@ -725,8 +881,8 @@ export const AiPromoVideoModal: React.FC<AiPromoVideoModalProps> = ({
                     icon: Code2,
                     color: 'from-pink-500/30 to-violet-500/20 border-pink-400/35',
                     iconColor: 'text-pink-300',
-                    title: 'Komplette Freiheit (HTML/CSS/JS)',
-                    desc: 'Die KI baut auf Wunsch völlig eigene Seiten in einer sicheren Sandbox — inklusive Live-Code & Download.',
+                    title: 'Komplette Freiheit (Design-Entwürfe)',
+                    desc: 'Die KI entwirft völlig freie Design-Vorlagen mit eigenem Look & Animationen in einer Sandbox — bereit für den Export.',
                     badge: '✦ Frei: Tab',
                     delay: 0,
                   },
@@ -734,7 +890,7 @@ export const AiPromoVideoModal: React.FC<AiPromoVideoModalProps> = ({
                     icon: ImageIcon,
                     color: 'from-cyan-500/30 to-blue-500/20 border-cyan-400/35',
                     iconColor: 'text-cyan-300',
-                    title: 'Echte Web-Bilder mit Effekten',
+                    title: 'Echte Web-Bilder als Stil-Element',
                     desc: 'Passende Fotos aus dem Netz werden automatisch gesucht und mit Rahmen, Durchsichtigkeit oder Pixel-Look eingesetzt.',
                     badge: 'Auto-Bildsuche',
                     delay: 0.14,
@@ -752,8 +908,8 @@ export const AiPromoVideoModal: React.FC<AiPromoVideoModalProps> = ({
                     icon: Eye,
                     color: 'from-emerald-500/30 to-cyan-500/20 border-emerald-400/35',
                     iconColor: 'text-emerald-300',
-                    title: 'Sieht die Seite & verbessert sich',
-                    desc: 'Schickt ein echtes Bild der Vorschau mit und optimiert dein Design mit dem 2-Stufen „Verbessern“-Knopf.',
+                    title: 'Sieht das Design & verbessert es',
+                    desc: 'Schickt ein echtes Bild der Design-Vorschau mit und optimiert deinen Look mit dem 2-Stufen „Verbessern“-Knopf.',
                     badge: '2-Stufen-Check',
                     delay: 0.42,
                   },
@@ -799,7 +955,7 @@ export const AiPromoVideoModal: React.FC<AiPromoVideoModalProps> = ({
                 </p>
                 <div className="space-y-1.5 text-xs pt-1">
                   {[
-                    '1. Gemini API-Key eintragen (z. B. für GitHub Pages)',
+                    '1. Direkt über den Link in den Einstellungen den API-Key holen',
                     '2. KI-Kreativ-Freiheit aktivieren',
                     '3. Modus & Hell/Dunkel direkt in der Hauptansicht wählen',
                   ].map((line, i) => (
@@ -832,14 +988,17 @@ export const AiPromoVideoModal: React.FC<AiPromoVideoModalProps> = ({
                       : 'border-white/10 bg-white/5 opacity-75'
                   }`}
                 >
-                  <div className="flex items-center gap-2 text-xs font-semibold">
+                  <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
                     <KeyRound className="w-4 h-4 text-amber-300" aria-hidden="true" />
                     <span>Eigener Gemini API-Key</span>
-                    <span className="ml-auto text-[10px] text-emerald-300 font-mono-ui">Lokal im Browser</span>
+                    <span className="ml-auto inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-cyan-400/20 border border-cyan-300/45 text-[10px] font-bold text-cyan-200">
+                      <span>API-Key holen (Link)</span>
+                      <ExternalLink className="w-2.5 h-2.5" aria-hidden="true" />
+                    </span>
                   </div>
                   <div className="mt-2 px-3 py-1.5 rounded-lg bg-black/50 border border-white/15 font-mono-ui text-[11px] text-cyan-200 flex items-center justify-between">
-                    <span>{settingStep >= 0 && sceneProgress > 0.1 ? 'AIzaSy•••••••••••••8xQ' : 'Key einfügen…'}</span>
-                    <span className="text-emerald-300 text-[10px] font-bold">Gespeichert ✓</span>
+                    <span>{settingStep >= 0 && sceneProgress > 0.1 ? 'AIzaSy•••••••••••••8xQ' : 'Key aus Google AI Studio einfügen…'}</span>
+                    <span className="text-emerald-300 text-[10px] font-bold">Lokal ✓</span>
                   </div>
                 </div>
 
@@ -988,43 +1147,47 @@ export const AiPromoVideoModal: React.FC<AiPromoVideoModalProps> = ({
 
               <div className="space-y-2">
                 <h2 className="sm-promo-pop font-display-ui text-3xl sm:text-5xl font-extrabold tracking-tight leading-tight">
-                  Bereit für deine erste{' '}
+                  Bereit für dein erstes{' '}
                   <span className="bg-gradient-to-r from-pink-400 via-violet-300 to-cyan-300 bg-clip-text text-transparent">
-                    KI-Webseite?
+                    Webseiten-Design?
                   </span>
                 </h2>
                 <p className="sm-promo-pop text-xs sm:text-sm text-white/75 max-w-xl mx-auto leading-relaxed">
-                  Klicke einfach oben auf den leuchtenden <strong className="text-white">KI-Assistent</strong>-Knopf. Du kannst dieses Intro jederzeit in den Einstellungen erneut abspielen.
+                  Nur mit <strong className="text-white">komplettem Umfang</strong> sind alle im Intro gezeigten Freiheiten direkt aktiv. Dieses Intro kannst du jederzeit in den Einstellungen erneut abspielen.
                 </p>
               </div>
 
               <div className="sm-promo-pop flex flex-col sm:flex-row flex-wrap items-center justify-center gap-3 pt-1">
-                <button
-                  type="button"
-                  onClick={onStartAssistant}
-                  data-testid="promo-start-ai-btn"
-                  className="sm-ai-hero-btn px-6 py-3 rounded-2xl text-sm font-extrabold inline-flex items-center gap-2 cursor-pointer"
-                >
-                  <Sparkles className="w-4.5 h-4.5 sm-ai-sparkle" aria-hidden="true" />
-                  <span>Jetzt KI-Assistent starten</span>
-                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                </button>
                 {onStartFullScope && (
                   <button
                     type="button"
                     onClick={onStartFullScope}
                     data-testid="promo-start-full-scope-btn"
-                    className="px-5 py-3 rounded-2xl text-sm font-extrabold inline-flex items-center gap-2 bg-gradient-to-r from-fuchsia-500/25 via-violet-500/25 to-cyan-500/25 hover:from-fuchsia-500/40 hover:via-violet-500/40 hover:to-cyan-500/40 border border-fuchsia-300/60 text-white shadow-[0_0_24px_rgba(217,70,239,0.28)] transition-all cursor-pointer"
+                    className="sm-ai-hero-btn px-6 py-3 rounded-2xl text-sm font-extrabold inline-flex items-center gap-2 cursor-pointer"
                   >
-                    <Wand2 className="w-4 h-4 text-fuchsia-200" aria-hidden="true" />
+                    <Wand2 className="w-4.5 h-4.5 sm-ai-sparkle" aria-hidden="true" />
                     <span>Jetzt mit komplettem Umfang starten</span>
+                    <ArrowRight className="w-4 h-4" aria-hidden="true" />
                   </button>
                 )}
                 <button
                   type="button"
+                  onClick={onStartAssistant}
+                  data-testid="promo-start-ai-btn"
+                  className={
+                    onStartFullScope
+                      ? 'px-5 py-3 rounded-2xl text-sm font-semibold inline-flex items-center gap-2 bg-white/10 hover:bg-white/20 border border-white/25 text-white transition-colors cursor-pointer'
+                      : 'sm-ai-hero-btn px-6 py-3 rounded-2xl text-sm font-extrabold inline-flex items-center gap-2 cursor-pointer'
+                  }
+                >
+                  <Sparkles className="w-4 h-4 text-cyan-200" aria-hidden="true" />
+                  <span>Jetzt KI-Assistent starten</span>
+                </button>
+                <button
+                  type="button"
                   onClick={onClose}
                   data-testid="promo-explore-app-btn"
-                  className="px-5 py-3 rounded-2xl text-sm font-semibold bg-white/10 hover:bg-white/20 border border-white/20 text-white transition-colors cursor-pointer"
+                  className="px-4 py-3 rounded-2xl text-sm font-medium bg-white/5 hover:bg-white/15 border border-white/15 text-white/85 transition-colors cursor-pointer"
                 >
                   App entdecken
                 </button>

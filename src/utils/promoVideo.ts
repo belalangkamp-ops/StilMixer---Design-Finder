@@ -1,6 +1,6 @@
 export const PROMO_STORAGE_KEY = 'stilmixer.ai-promo-seen.v1';
 export const PROMO_SKIP_LOCK_MS = 10_000;
-export const PROMO_TOTAL_MS = 44_000;
+export const PROMO_TOTAL_MS = 60_500;
 export const DEFAULT_PROMO_SOUND_ON = true;
 
 export type PromoSceneId = 'hero' | 'morphs' | 'features' | 'settings' | 'privacy' | 'cta';
@@ -13,25 +13,37 @@ export interface PromoScene {
 }
 
 export const PROMO_SCENES: PromoScene[] = [
-  { id: 'hero', label: 'Der Funke', startMs: 0, endMs: 5_500 },
-  { id: 'morphs', label: 'Jede Welt', startMs: 5_500, endMs: 10_000 },
-  { id: 'features', label: 'KI-Power', startMs: 10_000, endMs: 18_000 },
-  { id: 'settings', label: 'Setup', startMs: 18_000, endMs: 26_000 },
-  { id: 'privacy', label: 'Datenschutz', startMs: 26_000, endMs: 36_000 },
-  { id: 'cta', label: 'Loslegen', startMs: 36_000, endMs: PROMO_TOTAL_MS },
+  { id: 'hero', label: 'Der Funke', startMs: 0, endMs: 5_000 },
+  { id: 'morphs', label: 'Jede Welt', startMs: 5_000, endMs: 10_500 },
+  { id: 'features', label: 'KI-Power', startMs: 10_500, endMs: 21_500 },
+  { id: 'settings', label: 'Setup', startMs: 21_500, endMs: 37_000 },
+  { id: 'privacy', label: 'Datenschutz', startMs: 37_000, endMs: 49_500 },
+  { id: 'cta', label: 'Loslegen', startMs: 49_500, endMs: PROMO_TOTAL_MS },
 ];
 
 export const PROMO_SCENE_NARRATIONS: Record<PromoSceneId, string> = {
-  hero: 'Ein Satz genügt. Deine ganze Webseite entsteht live.',
+  hero: 'Ein Satz genügt. Das Design für deine Webseite entsteht live.',
   morphs: 'Aus einem Wunsch wird: Pixel, Retro, Sci-Fi — einfach alles.',
   features:
-    'Volle kreative Freiheit — nicht nur Farben. Komplette eigene Seiten, echte Web-Bilder mit Effekten, eigene Bausteine und ein Zwei-Stufen-Check.',
+    'Volle kreative Design-Freiheit: Völlig freie Entwürfe, echte Web-Bilder mit Effekten, eigene Bausteine und ein Zwei-Stufen-Check.',
   settings:
-    'So klappt es sofort. Öffne die Einstellungen: Gemini API-Key eintragen, KI-Kreativ-Freiheit aktivieren und Modus sowie Design wählen.',
+    'So klappt es sofort: Öffne die Einstellungen. Über den direkten Link zu Google AI Studio erstellst du in unter einer Minute deinen eigenen Gemini API-Key und aktivierst die KI-Freiheit.',
   privacy:
-    'Dein API-Key und alle anderen Daten liegen nur lokal in deinem Browser. Ich habe darauf keinen Zugriff. Die Webseite ist also sicher und datenschutzfreundlich — nur private Dinge, die du im KI-Assistenten schreibst, gehen an die KI.',
-  cta: 'Bereit für deine erste KI-Webseite? Starte jetzt den KI-Assistenten — oder direkt mit komplettem Umfang.',
+    'Dein API-Key und alle anderen Daten liegen nur lokal in deinem Browser. Ich habe darauf keinen Zugriff. Nur private Dinge, die du im KI-Assistenten schreibst, gehen an die KI.',
+  cta: 'Bereit für dein erstes Webseiten-Design? Starte am besten jetzt mit komplettem Umfang — für alle gezeigten Freiheiten, oder einfach im Standard-Assistenten.',
 };
+
+/**
+ * Grobe Schätzung der Sprechdauer (ms) für deutsche Browser-Stimmen inkl. Satzpausen.
+ */
+export function estimateGermanSpeechMs(text: string, rate = 1.05): number {
+  const normalized = text.trim();
+  if (!normalized) return 0;
+  const safeRate = Math.max(0.7, rate);
+  const pauseCount = (normalized.match(/[.,!?:—]/g) ?? []).length;
+  const baseMs = (normalized.length / 15.5) * 1000 + pauseCount * 180;
+  return Math.round(baseMs / safeRate);
+}
 
 export function getPromoSceneNarration(sceneId: PromoSceneId): string {
   return PROMO_SCENE_NARRATIONS[sceneId] ?? '';
@@ -81,6 +93,31 @@ export function getActivePromoSceneIndex(elapsedMs: number): number {
     if (t >= PROMO_SCENES[i].startMs) return i;
   }
   return 0;
+}
+
+/**
+ * Hält die Video-Zeit kurz vor dem Szenen-Wechsel an, falls die Browser-Sprachausgabe
+ * für diese Szene noch spricht – so wird kein Satz mitten im Sprechen abgeschnitten.
+ */
+export function clampAdvanceAtSpeechBoundary(
+  prevElapsedMs: number,
+  nextElapsedMs: number,
+  waitForActiveSpeech: boolean,
+): number {
+  const clampedNext = clampPromoTime(nextElapsedMs);
+  if (!waitForActiveSpeech) return clampedNext;
+
+  const currentIdx = getActivePromoSceneIndex(prevElapsedMs);
+  const currentScene = PROMO_SCENES[currentIdx];
+  if (!currentScene || currentIdx >= PROMO_SCENES.length - 1) {
+    return clampedNext;
+  }
+
+  const holdPoint = currentScene.endMs - 40;
+  if (clampedNext >= currentScene.endMs) {
+    return Math.max(prevElapsedMs, holdPoint);
+  }
+  return clampedNext;
 }
 
 export function getSceneLocalProgress(elapsedMs: number, sceneIndex: number): number {

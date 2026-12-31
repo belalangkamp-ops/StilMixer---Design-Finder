@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
+  BookmarkCheck,
   Check,
   Eye,
   GripVertical,
@@ -9,13 +10,16 @@ import {
   KeyRound,
   Lightbulb,
   Loader2,
+  Lock,
   Mic,
   Plus,
   Send,
   Settings,
+  ShieldCheck,
   Sparkles,
   Star,
   Trash2,
+  Unlock,
   Wand2,
   X,
 } from 'lucide-react';
@@ -23,15 +27,17 @@ import { STYLE_BLOCKS, STYLE_BLOCKS_BY_ID } from '../data/blocks';
 import { STYLE_CATEGORIES } from '../data/categories';
 import { DEMO_TEMPLATES } from '../data/templates';
 import {
+  AiAppAction,
+  AiApprovalRequest,
   AiChatSession,
   AiFreeCanvas,
   AiFreedomSettings,
   AiMixSuggestion,
+  AiWebsiteContext,
   AppearanceMode,
   AssistantMessage,
   ColorFocusState,
   DemoTemplateId,
-  ExperienceMode,
   MissingBlockProposal,
   PreviewSnapshotPayload,
 } from '../types/style';
@@ -40,9 +46,19 @@ import {
   AiRequestError,
   buildCompactAiPayload,
   DEFAULT_REFINE_PROMPT,
+  detectPureAppearanceSwitch,
   isApiKeyErrorMessage,
   requestAiRecommendation,
 } from '../utils/aiRecommend';
+import {
+  detectAffirmativeConsent,
+  detectApiKeyPromptIntent,
+  detectExistingFavoritesIntent,
+  detectNeededFreedomUpgrade,
+  formatAiActionLabel,
+  FREEDOM_SETTING_LABELS,
+  partitionActionsByConsent,
+} from '../utils/aiControl';
 import { captureCompactPreviewJpeg } from '../utils/exportImages';
 import { splitChatSessions } from '../utils/chatHistory';
 import {
@@ -64,12 +80,14 @@ interface AiAssistantModalProps {
   onClose: () => void;
   activeIds: string[];
   colorFocus: ColorFocusState;
-  mode: ExperienceMode;
   templateId: DemoTemplateId;
   previewAppearance: AppearanceMode;
   messages: AssistantMessage[];
   onAddMessage: (msg: AssistantMessage) => void;
-  onApplySuggestion: (suggestion: AiMixSuggestion) => void;
+  onApplySuggestion: (
+    suggestion: AiMixSuggestion,
+    opts?: { suppressAutoSave?: boolean },
+  ) => string | undefined;
   onRecordMissingBlocks: (
     blocks: MissingBlockProposal[],
     prompt: string,
@@ -84,6 +102,15 @@ interface AiAssistantModalProps {
   onOpenFreedomSettings?: () => void;
   activeFreeCanvas?: AiFreeCanvas | null;
   aiCreationsSummary: string;
+  websiteContext: AiWebsiteContext;
+  onExecuteActions?: (
+    actions: AiAppAction[],
+    opts?: { bypassFavoritesAccess?: boolean },
+  ) => { executedLabels: string[]; errors: string[] };
+  onGrantFreedomSettings?: (patch: Partial<AiFreedomSettings>) => void;
+  onGrantFavoritesAccess?: () => void;
+  onSetAutoSaveInChat?: (enabled: boolean) => void;
+  onUpdateMessageApproval?: (messageId: string, status: 'approved' | 'rejected') => void;
   variant?: 'modal' | 'drawer';
   chatSessions?: AiChatSession[];
   activeChatId?: string | null;
@@ -107,12 +134,12 @@ async function safeCapturePreviewSnapshot(params: {
   activeIds: string[];
   colorFocus: ColorFocusState;
   appearance: AppearanceMode;
-  mode: ExperienceMode;
   templateId: DemoTemplateId;
 }): Promise<PreviewSnapshotPayload | undefined> {
   try {
     const captured = await captureCompactPreviewJpeg({
       ...params,
+      mode: 'advanced',
       previewElement: getActivePreviewElement(),
     });
     return {
@@ -168,7 +195,6 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
   onClose,
   activeIds,
   colorFocus,
-  mode,
   templateId,
   previewAppearance,
   messages,
@@ -185,6 +211,12 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
   onOpenFreedomSettings,
   activeFreeCanvas = null,
   aiCreationsSummary,
+  websiteContext,
+  onExecuteActions,
+  onGrantFreedomSettings,
+  onGrantFavoritesAccess,
+  onSetAutoSaveInChat,
+  onUpdateMessageApproval,
   variant = 'modal',
   chatSessions = [],
   activeChatId = null,
@@ -450,7 +482,101 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
   const hasUserKey = userApiKey.trim().length > 0;
   const isMissingKey = apiKeyChecked && !hasUserKey && !hasServerKey;
 
-  const submitPrompt = async (rawText: string, submitMode: 'send' | 'refine' = 'send') => {
+  const handleApprovalDecision = (
+    messageId: string,
+    approval: AiApprovalRequest,
+    decision: 'approved' | 'rejected',
+  ) => {
+    if (loading || approval.status !== 'pending') return;
+    onUpdateMessageApproval?.(messageId, decision);
+
+    if (decision === 'rejected') {
+      onAddMessage({
+        id: `ai-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        role: 'assistant',
+        text: 'Alles klar, ich habe nichts an den geschützten Einstellungen oder Daten geändert.',
+        createdAt: Date.now(),
+      });
+      return;
+    }
+
+    if (approval.kind === 'enable_freedom' && approval.proposedSettings) {
+      const nextFreedom: AiFreedomSettings = {
+        ...freedomSettings,
+        ...approval.proposedSettings,
+      };
+      onGrantFreedomSettings?.(approval.proposedSettings);
+      if (approval.resumePrompt) {
+        void submitPrompt(approval.resumePrompt, 'send', {
+          freedomOverride: nextFreedom,
+          skipUserEcho: true,
+        });
+      } else {
+        onAddMessage({
+          id: `ai-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          role: 'assistant',
+          text: 'Die gewünschten kreativen Einstellungen sind jetzt aktiviert.',
+          executedActions: ['Kreativ-Einstellungen angepasst'],
+          createdAt: Date.now(),
+        });
+      }
+      return;
+    }
+
+    if (approval.kind === 'favorites_access') {
+      onGrantFavoritesAccess?.();
+      if (approval.resumePrompt) {
+        void submitPrompt(approval.resumePrompt, 'send', {
+          favoritesAccessOverride: true,
+          skipUserEcho: true,
+        });
+      } else if (approval.actions && approval.actions.length > 0 && onExecuteActions) {
+        const res = onExecuteActions(approval.actions, { bypassFavoritesAccess: true });
+        onAddMessage({
+          id: `ai-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          role: 'assistant',
+          text:
+            res.errors.length > 0
+              ? res.errors.join(' ')
+              : 'Zugriff erlaubt – ich habe deinen Favoriten-Wunsch direkt ausgeführt.',
+          executedActions: res.executedLabels,
+          createdAt: Date.now(),
+        });
+      } else {
+        onAddMessage({
+          id: `ai-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          role: 'assistant',
+          text: 'Vielen Dank! Ich darf jetzt für diese Sitzung auf deine gespeicherten Favoriten zugreifen. Was möchtest du laden oder umbenennen?',
+          createdAt: Date.now(),
+        });
+      }
+      return;
+    }
+
+    if (approval.kind === 'confirm_actions' && approval.actions && onExecuteActions) {
+      const res = onExecuteActions(approval.actions, { bypassFavoritesAccess: true });
+      onAddMessage({
+        id: `ai-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        role: 'assistant',
+        text:
+          res.errors.length > 0
+            ? res.errors.join(' ')
+            : 'Bestätigt – ich habe den gewünschten Schritt ausgeführt.',
+        executedActions: res.executedLabels,
+        createdAt: Date.now(),
+      });
+    }
+  };
+
+  const submitPrompt = async (
+    rawText: string,
+    submitMode: 'send' | 'refine' = 'send',
+    overrides?: {
+      freedomOverride?: AiFreedomSettings;
+      favoritesAccessOverride?: boolean;
+      skipUserEcho?: boolean;
+    },
+  ) => {
     const prompt = rawText.trim();
     if (!prompt || loading) return;
 
@@ -462,14 +588,102 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
       }
     };
 
-    setInput('');
-    const userMsg: AssistantMessage = {
-      id: `user-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      role: 'user',
-      text: prompt,
-      createdAt: Date.now(),
+    if (!overrides?.skipUserEcho) {
+      setInput('');
+      const userMsg: AssistantMessage = {
+        id: `user-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        role: 'user',
+        text: prompt,
+        createdAt: Date.now(),
+      };
+      onAddMessage(userMsg);
+    }
+
+    // 1. Strenger API-Key-Schutz: Für die KI komplett unsichtbar & nicht bearbeitbar
+    if (detectApiKeyPromptIntent(prompt)) {
+      onAddMessage({
+        id: `ai-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        role: 'assistant',
+        text: 'Auf deinen Gemini API-Key habe ich bewusst keinerlei Zugriff – er ist für mich komplett unsichtbar und geschützt. Du kannst ihn ausschließlich selbst oben rechts über die Einstellungen verwalten.',
+        createdAt: Date.now(),
+      });
+      return;
+    }
+
+    // 2. Kurze Ja/Nein-Antwort per Sprache oder Text auf eine offene Rückfrage-Karte
+    if (!overrides?.skipUserEcho) {
+      const lastPendingMsg = [...messages]
+        .reverse()
+        .find((m) => m.role === 'assistant' && m.approvalRequest?.status === 'pending');
+      if (lastPendingMsg?.approvalRequest) {
+        const consent = detectAffirmativeConsent(prompt);
+        if (consent === 'yes' || consent === 'no') {
+          handleApprovalDecision(
+            lastPendingMsg.id,
+            lastPendingMsg.approvalRequest,
+            consent === 'yes' ? 'approved' : 'rejected',
+          );
+          return;
+        }
+      }
+    }
+
+    const effectiveFreedom: AiFreedomSettings = overrides?.freedomOverride ?? freedomSettings;
+    const effectiveFavoritesAccess =
+      overrides?.favoritesAccessOverride ?? websiteContext.favoritesAccessGranted;
+
+    // 3. Datenschutz-Gate vor dem Lesen/Wechseln/Umbenennen bestehender Favoriten
+    if (!effectiveFavoritesAccess && detectExistingFavoritesIntent(prompt)) {
+      const approval: AiApprovalRequest = {
+        id: `apr-fav-${Date.now()}`,
+        kind: 'favorites_access',
+        title: 'Zugriff auf bestehende Favoriten erlauben?',
+        description:
+          'Aus Datenschutzgründen sehe ich deine gespeicherten Favoriten noch nicht. Darf ich für diese Sitzung darauf zugreifen, um deinen Wunsch auszuführen?',
+        status: 'pending',
+        resumePrompt: prompt,
+      };
+      onAddMessage({
+        id: `ai-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        role: 'assistant',
+        text: 'Bevor ich auf deine bereits gespeicherten Favoriten zugreife, brauche ich aus Datenschutzgründen kurz dein Einverständnis.',
+        approvalRequest: approval,
+        createdAt: Date.now(),
+      });
+      return;
+    }
+
+    // 4. Essentielle Einstellungen: Vorab fragen, bevor Freiheitsstufen hochgesetzt werden
+    const neededFreedom = detectNeededFreedomUpgrade(prompt, effectiveFreedom);
+    if (neededFreedom) {
+      const labels = (Object.keys(neededFreedom) as (keyof AiFreedomSettings)[]).map(
+        (k) => FREEDOM_SETTING_LABELS[k],
+      );
+      const approval: AiApprovalRequest = {
+        id: `apr-freedom-${Date.now()}`,
+        kind: 'enable_freedom',
+        title: 'Kreative Einstellungen hochsetzen?',
+        description: `Dafür müssen folgende Einstellungen aktiviert werden: ${labels.join('; ')}. Darf ich sie einschalten und danach direkt loslegen?`,
+        status: 'pending',
+        proposedSettings: neededFreedom,
+        resumePrompt: prompt,
+      };
+      onAddMessage({
+        id: `ai-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        role: 'assistant',
+        text: 'Dafür müssten erst höhere Kreativ- bzw. Freiheitseinstellungen aktiviert werden. Möchtest du das erlauben?',
+        approvalRequest: approval,
+        createdAt: Date.now(),
+      });
+      return;
+    }
+
+    const effectiveWebsiteContext: AiWebsiteContext = {
+      ...websiteContext,
+      freedomSettings: effectiveFreedom,
+      favoritesAccessGranted: effectiveFavoritesAccess,
+      favoritesSummary: effectiveFavoritesAccess ? websiteContext.favoritesSummary : undefined,
     };
-    onAddMessage(userMsg);
 
     const isRefine = submitMode === 'refine';
     setLoadingMode(submitMode);
@@ -493,7 +707,6 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
         activeIds,
         colorFocus,
         appearance: previewAppearance,
-        mode,
         templateId,
       });
 
@@ -501,6 +714,8 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
         Boolean(
           s.selectedIds.length > 0 ||
             s.templateId ||
+            s.appearance ||
+            s.shellAppearance ||
             s.colorFocus ||
             s.freeCanvas ||
             s.customTheme ||
@@ -508,6 +723,8 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
             (s.customBlocks && s.customBlocks.length > 0) ||
             (s.webImages && s.webImages.length > 0),
         );
+
+      const pureModeSwitch = detectPureAppearanceSwitch(prompt);
 
       const initialCanvasContext = activeFreeCanvas
         ? {
@@ -529,13 +746,14 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
           currentAppearance: previewAppearance,
           previewImage: firstSnapshot,
           freedomSettings: {
-            allowFullCanvas: freedomSettings.allowFullCanvas,
-            allowCustomLook: freedomSettings.allowCustomLook,
-            allowWebImages: freedomSettings.allowWebImages,
-            allowCustomBlocks: freedomSettings.allowCustomBlocks,
+            allowFullCanvas: effectiveFreedom.allowFullCanvas,
+            allowCustomLook: effectiveFreedom.allowCustomLook,
+            allowWebImages: effectiveFreedom.allowWebImages,
+            allowCustomBlocks: effectiveFreedom.allowCustomBlocks,
           },
           activeCanvasContext: initialCanvasContext,
           aiCreationsSummary,
+          websiteContext: effectiveWebsiteContext,
         },
         STYLE_BLOCKS_BY_ID,
         userApiKey,
@@ -549,29 +767,77 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
         },
       );
 
-      if (!isRefine) {
-        if (firstSuggestion.missingBlocks.length > 0) {
-          onRecordMissingBlocks(firstSuggestion.missingBlocks, prompt);
+      const effectiveFirstSuggestion: AiMixSuggestion = pureModeSwitch
+        ? {
+            reply: firstSuggestion.reply,
+            selectedIds: [],
+            droppedInvalidIds: [],
+            missingBlocks: [],
+            appearance: pureModeSwitch.appearance ?? firstSuggestion.appearance,
+            shellAppearance: pureModeSwitch.shellAppearance ?? firstSuggestion.shellAppearance,
+          }
+        : firstSuggestion;
+
+      const finalizeSuggestion = (
+        sug: AiMixSuggestion,
+        meta: { usedPreviewImage: boolean; refinedWithPreview?: boolean },
+      ) => {
+        if (sug.missingBlocks.length > 0) {
+          onRecordMissingBlocks(sug.missingBlocks, prompt);
         }
 
-        if (hasCreativePayload(firstSuggestion)) {
-          onApplySuggestion(firstSuggestion);
+        const { immediateActions, approvalRequest } = partitionActionsByConsent({
+          actions: sug.actions ?? [],
+          incomingApproval: sug.approvalRequest ?? null,
+          currentFreedom: effectiveFreedom,
+          favoritesAccessGranted: effectiveFavoritesAccess,
+          userPrompt: prompt,
+        });
+
+        let executedLabels: string[] = [];
+        let actionErrors: string[] = [];
+        if (immediateActions.length > 0 && onExecuteActions) {
+          const actionResult = onExecuteActions(immediateActions, {
+            bypassFavoritesAccess: effectiveFavoritesAccess,
+          });
+          executedLabels = actionResult.executedLabels;
+          actionErrors = actionResult.errors;
+        } else if (immediateActions.length > 0) {
+          executedLabels = immediateActions.map(formatAiActionLabel);
         }
+
+        let autoSavedFavoriteName: string | undefined;
+        if (hasCreativePayload(sug) && approvalRequest?.kind !== 'enable_freedom') {
+          autoSavedFavoriteName = onApplySuggestion(sug);
+        }
+
+        const finalText =
+          actionErrors.length > 0 ? `${sug.reply}\n\n${actionErrors.join(' ')}` : sug.reply;
 
         onAddMessage({
           id: `ai-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           role: 'assistant',
-          text: firstSuggestion.reply,
-          suggestion: firstSuggestion,
-          usedPreviewImage: Boolean(firstSnapshot),
+          text: finalText,
+          suggestion: sug,
+          approvalRequest: approvalRequest ?? undefined,
+          executedActions: executedLabels.length > 0 ? executedLabels : undefined,
+          autoSavedFavoriteName,
+          usedPreviewImage: meta.usedPreviewImage,
+          refinedWithPreview: meta.refinedWithPreview,
           createdAt: Date.now(),
+        });
+      };
+
+      if (!isRefine || pureModeSwitch) {
+        finalizeSuggestion(effectiveFirstSuggestion, {
+          usedPreviewImage: Boolean(firstSnapshot),
         });
         return;
       }
 
       // Durchlauf 1 live anwenden, damit das neue Design gerendert und fotografiert werden kann
       if (hasCreativePayload(firstSuggestion)) {
-        onApplySuggestion(firstSuggestion);
+        onApplySuggestion(firstSuggestion, { suppressAutoSave: true });
       }
 
       const nextAppearance: AppearanceMode =
@@ -597,7 +863,6 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
         activeIds: nextIds,
         colorFocus: nextColorFocus,
         appearance: nextAppearance,
-        mode,
         templateId: nextTemplateId,
       });
 
@@ -628,13 +893,14 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
           previewImage: secondSnapshot,
           isRefinementPass: true,
           freedomSettings: {
-            allowFullCanvas: freedomSettings.allowFullCanvas,
-            allowCustomLook: freedomSettings.allowCustomLook,
-            allowWebImages: freedomSettings.allowWebImages,
-            allowCustomBlocks: freedomSettings.allowCustomBlocks,
+            allowFullCanvas: effectiveFreedom.allowFullCanvas,
+            allowCustomLook: effectiveFreedom.allowCustomLook,
+            allowWebImages: effectiveFreedom.allowWebImages,
+            allowCustomBlocks: effectiveFreedom.allowCustomBlocks,
           },
           activeCanvasContext: refineCanvasContext,
           aiCreationsSummary,
+          websiteContext: effectiveWebsiteContext,
         },
         STYLE_BLOCKS_BY_ID,
         userApiKey,
@@ -663,6 +929,8 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
             ? secondSuggestion.webImages
             : firstSuggestion.webImages,
         missingBlocks: mergedMissing,
+        actions: secondSuggestion.actions ?? firstSuggestion.actions,
+        approvalRequest: secondSuggestion.approvalRequest ?? firstSuggestion.approvalRequest,
         droppedInvalidIds: [
           ...new Set([
             ...firstSuggestion.droppedInvalidIds,
@@ -671,24 +939,11 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
         ],
       };
 
-      if (mergedMissing.length > 0) {
-        onRecordMissingBlocks(mergedMissing, prompt);
-      }
-
-      if (hasCreativePayload(finalSuggestion)) {
-        onApplySuggestion(finalSuggestion);
-      }
-
       pushProgress(100, 'Fertig!');
 
-      onAddMessage({
-        id: `ai-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        role: 'assistant',
-        text: finalSuggestion.reply,
-        suggestion: finalSuggestion,
+      finalizeSuggestion(finalSuggestion, {
         usedPreviewImage: Boolean(firstSnapshot || secondSnapshot),
         refinedWithPreview: true,
-        createdAt: Date.now(),
       });
     } catch (err: unknown) {
       const message =
@@ -823,7 +1078,7 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
                 KI-Assistent
               </h2>
               <p className="text-xs text-slate-600 dark:text-[#94a3b8] mt-0.5 truncate">
-                Durchsucht alle {STYLE_BLOCKS.length} Bausteine &amp; sammelt fehlende Ideen automatisch.
+                Immer im vollen Modus: durchsucht alle {STYLE_BLOCKS.length} Bausteine &amp; sammelt Ideen.
               </p>
             </div>
           </div>
@@ -1151,6 +1406,8 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
                     {sug &&
                       (sug.selectedIds.length > 0 ||
                         sug.templateId ||
+                        sug.appearance ||
+                        sug.shellAppearance ||
                         sug.colorFocus ||
                         sug.freeCanvas ||
                         sug.customTheme ||
@@ -1163,8 +1420,14 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
                             <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-cyan-700 dark:text-cyan-400">
                               <Wand2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                               {sug.freeCanvas
-                                ? `Voll-Freiheit angewendet · ${sug.freeCanvas.tabLabel}`
-                                : `Mix angewendet (${sug.selectedIds.length} Bausteine${sug.templateId ? ` · ${DEMO_TEMPLATES[sug.templateId].label}` : ''}${sug.appearance ? ` · Demo ${sug.appearance === 'dark' ? 'Dunkel' : 'Hell'}` : ''})`}
+                                ? `Voll-Freiheit angewendet · ${sug.freeCanvas.tabLabel}${sug.appearance ? ` · Demo ${sug.appearance === 'dark' ? 'Dunkel' : 'Hell'}` : ''}`
+                                : sug.selectedIds.length === 0 &&
+                                    !sug.templateId &&
+                                    !sug.customTheme &&
+                                    !sug.customLayout &&
+                                    (sug.appearance || sug.shellAppearance)
+                                  ? `Einstellung umgeschaltet${sug.appearance ? ` · Demo ${sug.appearance === 'dark' ? 'Dunkel' : 'Hell'}` : ''}${sug.shellAppearance ? ` · App ${sug.shellAppearance === 'dark' ? 'Dunkel' : 'Hell'}` : ''}`
+                                  : `Mix angewendet (${sug.selectedIds.length} Bausteine${sug.templateId ? ` · ${DEMO_TEMPLATES[sug.templateId].label}` : ''}${sug.appearance ? ` · Demo ${sug.appearance === 'dark' ? 'Dunkel' : 'Hell'}` : ''}${sug.shellAppearance ? ` · App ${sug.shellAppearance === 'dark' ? 'Dunkel' : 'Hell'}` : ''})`}
                             </span>
                             {msg.refinedWithPreview ? (
                               <span
@@ -1243,6 +1506,131 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
                               </span>
                             )}
                           </div>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Ausgeführte Webseiten-Steuerung & Auto-Speichern */}
+                    {((msg.executedActions && msg.executedActions.length > 0) ||
+                      msg.autoSavedFavoriteName) && (
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {msg.executedActions?.map((label, idx) => (
+                          <span
+                            key={`${label}-${idx}`}
+                            data-testid="assistant-executed-action-badge"
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-cyan-500/12 border border-cyan-500/30 text-[10.5px] font-semibold text-cyan-800 dark:text-cyan-300"
+                          >
+                            <Check className="w-3 h-3 shrink-0" aria-hidden="true" />
+                            {label}
+                          </span>
+                        ))}
+                        {msg.autoSavedFavoriteName && (
+                          <span
+                            data-testid="assistant-autosaved-badge"
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/12 border border-emerald-500/30 text-[10.5px] font-semibold text-emerald-800 dark:text-emerald-300"
+                          >
+                            <BookmarkCheck className="w-3 h-3 shrink-0" aria-hidden="true" />
+                            Auto-gespeichert: {msg.autoSavedFavoriteName}
+                          </span>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Rückfrage-Karte für essentielle Einstellungen, Datenschutz (Favoriten) & Lösch-Aktionen */}
+                    {msg.approvalRequest && (
+                      <div
+                        data-testid="assistant-approval-card"
+                        className={`p-3 rounded-xl border space-y-2.5 ${
+                          msg.approvalRequest.status === 'approved'
+                            ? 'border-emerald-500/35 bg-emerald-500/10'
+                            : msg.approvalRequest.status === 'rejected'
+                              ? 'border-slate-300/80 dark:border-white/15 bg-slate-200/45 dark:bg-slate-900/50'
+                              : 'border-amber-500/45 bg-amber-500/10'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex items-start gap-2 min-w-0">
+                            <ShieldCheck
+                              className={`w-4 h-4 shrink-0 mt-0.5 ${
+                                msg.approvalRequest.status === 'approved'
+                                  ? 'text-emerald-600 dark:text-emerald-400'
+                                  : msg.approvalRequest.status === 'rejected'
+                                    ? 'text-slate-500'
+                                    : 'text-amber-600 dark:text-amber-400'
+                              }`}
+                              aria-hidden="true"
+                            />
+                            <div className="min-w-0 space-y-1">
+                              <p className="font-bold text-xs text-[#0f172a] dark:text-[#f8fafc]">
+                                {msg.approvalRequest.title}
+                              </p>
+                              <p className="text-[11px] text-slate-700 dark:text-slate-200 leading-relaxed">
+                                {msg.approvalRequest.description}
+                              </p>
+                            </div>
+                          </div>
+                        </div>
+
+                        {msg.approvalRequest.proposedSettings && (
+                          <ul className="space-y-1 pl-6 list-disc text-[11px] text-slate-700 dark:text-slate-200">
+                            {(
+                              Object.keys(msg.approvalRequest.proposedSettings) as (keyof AiFreedomSettings)[]
+                            ).map((key) => (
+                              <li key={key}>{FREEDOM_SETTING_LABELS[key]}</li>
+                            ))}
+                          </ul>
+                        )}
+
+                        {msg.approvalRequest.status === 'pending' ? (
+                          <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleApprovalDecision(msg.id, msg.approvalRequest!, 'approved')
+                                }
+                                data-testid="assistant-approve-btn"
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold transition-colors cursor-pointer"
+                              >
+                                <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                                Erlauben &amp; Fortfahren
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleApprovalDecision(msg.id, msg.approvalRequest!, 'rejected')
+                                }
+                                data-testid="assistant-reject-btn"
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-slate-300/90 dark:border-white/15 bg-white/80 dark:bg-slate-800/80 hover:bg-slate-100 dark:hover:bg-slate-700/80 text-slate-700 dark:text-slate-200 text-[11px] font-medium transition-colors cursor-pointer"
+                              >
+                                Ablehnen
+                              </button>
+                            </div>
+                            <span className="text-[10px] text-slate-500 dark:text-slate-400">
+                              Oder per Chat/Sprache „Ja“ / „Nein“ antworten
+                            </span>
+                          </div>
+                        ) : (
+                          <p
+                            data-testid="assistant-approval-status"
+                            className={`text-[11px] font-semibold inline-flex items-center gap-1 ${
+                              msg.approvalRequest.status === 'approved'
+                                ? 'text-emerald-700 dark:text-emerald-300'
+                                : 'text-slate-600 dark:text-slate-400'
+                            }`}
+                          >
+                            {msg.approvalRequest.status === 'approved' ? (
+                              <>
+                                <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                                Erlaubt &amp; ausgeführt
+                              </>
+                            ) : (
+                              <>
+                                <X className="w-3.5 h-3.5" aria-hidden="true" />
+                                Abgelehnt
+                              </>
+                            )}
+                          </p>
                         )}
                       </div>
                     )}
@@ -1336,10 +1724,10 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
         </div>
         )}
 
-        {/* Eingabezeile + kompakter Hinweis auf die zentrale Freiheit-Einstellung */}
+        {/* Eingabezeile + Statusleiste für Freiheit, Auto-Speichern im Chat & Datenschutz */}
         <div className="border-t border-slate-200/80 dark:border-white/10 bg-slate-50/75 dark:bg-slate-950/45">
-          {(onOpenFreedomSettings || activeFreeCanvas) && (
-            <div className="px-3.5 sm:px-4 pt-2 flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-slate-500 dark:text-[#94a3b8]">
+          <div className="px-3.5 sm:px-4 pt-2 flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-slate-500 dark:text-[#94a3b8]">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <span className="inline-flex items-center gap-1.5">
                 <Sparkles className="w-3 h-3 text-fuchsia-500 shrink-0" aria-hidden="true" />
                 <span>
@@ -1355,17 +1743,56 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
                     data-testid="assistant-goto-freedom-settings-btn"
                     className="underline hover:text-cyan-600 dark:hover:text-cyan-400 cursor-pointer"
                   >
-                    in Einstellungen ändern
+                    ändern
                   </button>
                 )}
               </span>
-              {activeFreeCanvas && (
-                <span className="truncate">
-                  Bearbeitet: <strong className="text-slate-700 dark:text-slate-200">{activeFreeCanvas.tabLabel}</strong>
-                </span>
+
+              {onSetAutoSaveInChat && (
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={websiteContext.autoSaveInChat}
+                  onClick={() => onSetAutoSaveInChat(!websiteContext.autoSaveInChat)}
+                  data-testid="assistant-autosave-toggle"
+                  title="Speichert neue KI-Entwürfe automatisch als Favorit im Chat"
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border transition-colors cursor-pointer ${
+                    websiteContext.autoSaveInChat
+                      ? 'border-emerald-500/40 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 font-semibold'
+                      : 'border-slate-300/80 dark:border-white/15 bg-white/70 dark:bg-slate-900/60 text-slate-600 dark:text-slate-300 hover:border-cyan-500/50'
+                  }`}
+                >
+                  <BookmarkCheck className="w-3 h-3 shrink-0" aria-hidden="true" />
+                  <span>Auto-Speichern: {websiteContext.autoSaveInChat ? 'AN' : 'AUS'}</span>
+                </button>
               )}
+
+              <span
+                data-testid="assistant-privacy-status"
+                title={
+                  websiteContext.favoritesAccessGranted
+                    ? 'KI darf in dieser Sitzung bestehende Favoriten sehen & laden'
+                    : 'KI hat aus Datenschutzgründen keinen Zugriff auf bestehende Favoriten (fragt vorher nach)'
+                }
+                className="inline-flex items-center gap-1 text-[10.5px] text-slate-500 dark:text-slate-400"
+              >
+                {websiteContext.favoritesAccessGranted ? (
+                  <Unlock className="w-3 h-3 text-amber-500 shrink-0" aria-hidden="true" />
+                ) : (
+                  <Lock className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
+                )}
+                <span>
+                  Favoriten: {websiteContext.favoritesAccessGranted ? 'Freigegeben' : 'Geschützt'}
+                </span>
+              </span>
             </div>
-          )}
+
+            {activeFreeCanvas && (
+              <span className="truncate">
+                Bearbeitet: <strong className="text-slate-700 dark:text-slate-200">{activeFreeCanvas.tabLabel}</strong>
+              </span>
+            )}
+          </div>
           {/* Statusleiste für Spracheingabe (Aufnahme / Bereinigung ohne Füllwörter) */}
           {voiceState === 'recording' && (
             <div

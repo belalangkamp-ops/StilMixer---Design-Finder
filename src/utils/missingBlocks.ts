@@ -7,6 +7,7 @@ import {
   StyleBlock,
   StyleCategory,
 } from '../types/style';
+import { sanitizeAiAppActions, sanitizeAiApprovalRequest } from './aiControl';
 
 export const MISSING_BLOCKS_STORAGE_KEY = 'stilmixer.missing-blocks.v1';
 
@@ -155,6 +156,10 @@ export function sanitizeAiMixResponse(
   const appearance: AppearanceMode | undefined =
     appearanceRaw === 'light' || appearanceRaw === 'dark' ? appearanceRaw : undefined;
 
+  const shellAppearanceRaw = typeof obj.shellAppearance === 'string' ? obj.shellAppearance.trim() : '';
+  const shellAppearance: AppearanceMode | undefined =
+    shellAppearanceRaw === 'light' || shellAppearanceRaw === 'dark' ? shellAppearanceRaw : undefined;
+
   let colorFocus: AiMixSuggestion['colorFocus'];
   if (obj.colorFocus && typeof obj.colorFocus === 'object') {
     const cf = obj.colorFocus as Record<string, unknown>;
@@ -198,6 +203,8 @@ export function sanitizeAiMixResponse(
   }
 
   const topic = cleanString(obj.topic, 80) || undefined;
+  const actions = sanitizeAiAppActions(obj.actions);
+  const approvalRequest = sanitizeAiApprovalRequest(obj.approvalRequest);
 
   return {
     reply,
@@ -206,8 +213,11 @@ export function sanitizeAiMixResponse(
     droppedInvalidIds,
     templateId,
     appearance,
+    shellAppearance,
     colorFocus,
     missingBlocks,
+    ...(actions.length > 0 ? { actions } : {}),
+    ...(approvalRequest ? { approvalRequest } : {}),
   };
 }
 
